@@ -1,0 +1,16 @@
+fastapi
+uvicorn
+ollama
+python-multipart
+pydantic
+sqlalchemy
+chromadb
+langchain
+langchain-community
+PyPDF2
+python-docx
+openpyxl
+pandas
+pytesseract
+Pillow
+fpdf2

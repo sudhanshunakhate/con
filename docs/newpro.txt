@@ -1,0 +1,9 @@
+now  on the  new chat button   add one more button   which will be a create a project button 
+
+where once the user click on that button it should create a new project with user's project name and also  the project name should have a project description  and the new project should be visible in the sidebar 
+
+in that project user can add directories and also files and create a  tree like strucutre  where user can upload whole project with dfirectories  also with files  where user can see all his files and directories in the project in a tree like strucutre 
+
+user can mention any file in chat  and then ask question to agent 
+
+create the whole flow and structure and logics and make it working 

@@ -1,0 +1,667 @@
+This workflow is actually very strong.
+You are moving beyond a normal “AI chat app” into a structured **AI Document Engineering Platform**.
+
+Your proposed 5-step flow is correct conceptually, but to make it production-grade and scalable like enterprise AI systems, the workflow should be slightly refined internally.
+
+What you are building is essentially:
+
+```text id="31v8vd"
+AI Document Studio
++
+Project Context Engine
++
+Template System
++
+Structured Generation Pipeline
++
+Export Engine
+```
+
+And that is exactly how advanced AI workspace systems are designed.
+
+---
+
+# REFINED 5-STEP DOCUMENT STUDIO ARCHITECTURE
+
+Your current design is already good.
+Below is the professional-grade version of the flow.
+
+---
+
+# STEP 1 — SELECT DOMAIN
+
+This decides:
+
+* workflow type
+* retrieval logic
+* template system
+* generation behavior
+* model routing
+
+---
+
+# UI Layout
+
+```text id="e5gqv6"
+1. SELECT DOMAIN
+
+[ Development ]    [ Administration ]
+```
+
+---
+
+# DOMAIN TYPES
+
+---
+
+## A. Development
+
+Purpose:
+
+* technical documentation
+* architecture
+* API docs
+* code analysis
+* project reports
+* deployment docs
+* DB schemas
+* AI workflow docs
+* design systems
+* README generation
+* testing documents
+
+---
+
+## B. Administration
+
+Purpose:
+
+* business templates
+* HR docs
+* banking forms
+* hospital docs
+* legal agreements
+* invoices
+* SOPs
+* proposals
+* compliance documents
+* policies
+
+---
+
+# INTERNAL SYSTEM BEHAVIOR
+
+## If Development selected
+
+Enable:
+
+* project retrieval
+* codebase analysis
+* repository indexing
+* architecture extraction
+* technical templates
+
+---
+
+## If Administration selected
+
+Enable:
+
+* form generator
+* structured template engine
+* business formatting
+* dynamic schema generation
+
+---
+
+# STEP 2 — SELECT PROJECT
+
+You are correct here.
+
+This is VERY important.
+
+---
+
+# PROJECT TYPES
+
+## A. User-owned projects
+
+Created by user.
+
+---
+
+## B. Shared projects
+
+Projects user was added into.
+
+---
+
+# Project Card UI
+
+```text id="rlcmwa"
+[ AI Chat Platform ]
+- 134 files
+- Last updated 2h ago
+- Indexed
+```
+
+---
+
+# Backend Query
+
+```sql id="09cvtz"
+SELECT *
+FROM projects
+WHERE owner_id = user_id
+OR user_id IN project_members
+```
+
+---
+
+# IMPORTANT ADDITION
+
+Add:
+
+```text id="q6az2r"
+"Project Knowledge Status"
+```
+
+Example:
+
+| Status     | Meaning               |
+| ---------- | --------------------- |
+| Indexed    | fully ready           |
+| Processing | embeddings generating |
+| Partial    | some files failed     |
+| Empty      | no context            |
+
+---
+
+# STEP 3 — DOCUMENT CONFIGURATION STUDIO
+
+This is the REAL core of your platform.
+
+This is where ChatGPT/Claude-like systems become intelligent.
+
+---
+
+# RECOMMENDED SECTION STRUCTURE
+
+Instead of one large prompt field:
+
+Use structured generation.
+
+---
+
+# LEFT PANEL
+
+## A. Document Type
+
+```text id="w6bdfq"
+Software Architecture Document
+API Documentation
+Technical Specification
+Deployment Guide
+README
+Testing Plan
+```
+
+---
+
+## B. Template Selector
+
+```text id="7vshc8"
+Default Template
+Custom Template
+Saved Template
+Organization Template
+```
+
+---
+
+## C. Context Sources
+
+```text id="efwh7j"
+✓ Use Project Files
+✓ Use Existing Docs
+✓ Use Uploaded Text Docs
+✓ Use Chat Memory
+```
+
+---
+
+## D. Additional Titles/Sections
+
+This is one of your BEST ideas.
+
+Example:
+
+```text id="j8u18m"
++ Add Section
+
+- Security Architecture
+- AI Workflow
+- Scaling Strategy
+```
+
+This becomes:
+
+```json id="i2kpzq"
+{
+  "custom_sections": [
+    "Security Architecture",
+    "Scaling Strategy"
+  ]
+}
+```
+
+---
+
+# CENTER PANEL
+
+## Prompt + Requirements
+
+Instead of:
+
+```text id="tnn6ye"
+one giant textbox
+```
+
+Use:
+
+```text id="qitrrm"
+Document Objective
+Target Audience
+Technical Depth
+Output Style
+Special Instructions
+```
+
+---
+
+# RIGHT PANEL
+
+## Context Analyzer
+
+Show:
+
+* indexed files used
+* token estimate
+* retrieval quality
+* model selected
+
+---
+
+# DOCUMENT INPUT SUPPORT
+
+You mentioned:
+
+> user can upload docs/text to analyze
+
+Correct.
+
+---
+
+# SUPPORTED INPUTS
+
+ONLY:
+
+* txt
+* md
+* docx
+* pdf (text)
+* markdown
+* code snippets
+
+---
+
+# WHY ONLY TEXT-BASED?
+
+Because:
+
+* lower GPU load
+* easier chunking
+* stable retrieval
+* avoids OCR complexity initially
+
+Good architectural decision.
+
+---
+
+# GENERATE DOCUMENT BUTTON
+
+Generation pipeline:
+
+```text id="hctsqn"
+Prompt
++
+Project Retrieval
++
+Template Structure
++
+Additional Sections
++
+Context Docs
+↓
+LLM Planner
+↓
+Section Generator
+↓
+Structured Output
+```
+
+---
+
+# VERY IMPORTANT IMPROVEMENT
+
+Do NOT generate the full document in one pass.
+
+---
+
+# PROPER GENERATION FLOW
+
+```text id="9qqxbv"
+1. Plan document
+2. Generate section outline
+3. Generate each section independently
+4. Merge sections
+5. Validate formatting
+```
+
+This is how enterprise systems stay stable.
+
+---
+
+# STEP 4 — REVIEW / FINALIZE / REGENERATE
+
+This is EXTREMELY important.
+
+Your thinking here is correct.
+
+---
+
+# UI FLOW
+
+After generation:
+
+```text id="0v7vzd"
+[ Finalize ]
+[ Edit Document ]
+```
+
+---
+
+# BEFORE EDITING
+
+Show modal:
+
+```text id="9k4g9d"
+Editing will regenerate portions of the document.
+Previous AI-generated consistency may change.
+Continue?
+```
+
+This is VERY realistic and professional.
+
+---
+
+# WHY THIS WARNING MATTERS
+
+Because LLMs:
+
+* are probabilistic
+* regenerate differently
+* may change structure
+
+This warning creates:
+
+* user trust
+* realistic expectations
+
+Exactly the right UX decision.
+
+---
+
+# IF USER CHOOSES EDIT
+
+Return to:
+
+```text id="d3ut04"
+Step 3
+```
+
+WITH:
+
+* previous prompts loaded
+* generated sections editable
+* retrieval context preserved
+
+---
+
+# IF USER FINALIZES
+
+Lock:
+
+* generation state
+* retrieval context
+* structure snapshot
+
+Store immutable version.
+
+---
+
+# STEP 5 — ENHANCED FINALIZATION & EXPORT
+
+This is where your platform becomes premium.
+
+---
+
+# AFTER FINALIZATION
+
+Run:
+
+```text id="lmrkll"
+Document Enhancement Engine
+```
+
+---
+
+# Enhancement responsibilities
+
+## Auto-add:
+
+* tables
+* architecture charts
+* timelines
+* section formatting
+* numbered headings
+* callouts
+* summaries
+* references
+
+---
+
+# IMPORTANT
+
+Do NOT let LLM create raw charts directly.
+
+Instead:
+
+---
+
+# AI generates chart schema
+
+Example:
+
+```json id="2em15t"
+{
+  "chart": "bar",
+  "title": "Monthly Costs",
+  "data": []
+}
+```
+
+Then frontend/backend renderer creates:
+
+* SVG
+* Mermaid
+* Chart.js
+
+---
+
+# EXPORT OPTIONS
+
+You said:
+
+* Word
+* PDF only
+
+Correct decision.
+
+Avoid Excel initially.
+
+---
+
+# PDF PIPELINE
+
+```text id="tv8k7e"
+Structured JSON
+↓
+HTML Template
+↓
+CSS Styling
+↓
+PDF Renderer
+```
+
+---
+
+# DOCX PIPELINE
+
+```text id="zuw0bw"
+Structured Sections
+↓
+DOCX Formatter
+↓
+Word Export
+```
+
+---
+
+# BEST EXPORT LIBRARIES
+
+## PDF
+
+* WeasyPrint
+* Puppeteer
+* ReportLab
+
+---
+
+## DOCX
+
+* python-docx
+
+---
+
+# MOST IMPORTANT ARCHITECTURAL COMPONENT
+
+# DOCUMENT PLANNER ENGINE
+
+This is what makes systems intelligent.
+
+---
+
+# Internal flow
+
+```text id="mtrv40"
+User Request
+↓
+Intent Detection
+↓
+Template Selection
+↓
+Document Planner
+↓
+Section Generator
+↓
+Formatter
+↓
+Export
+```
+
+---
+
+# BEST MODEL ROUTING FOR THIS SYSTEM
+
+| Task           | Model    |
+| -------------- | -------- |
+| Planning       | DeepSeek |
+| Technical Docs | Qwen     |
+| Business Docs  | GLM      |
+| Cleanup        | Mistral  |
+| General Chat   | Llama    |
+
+---
+
+# VERY IMPORTANT GPU OPTIMIZATION
+
+You said:
+
+> GPU must stay under 70%
+
+So:
+
+---
+
+# DO NOT:
+
+* generate entire 100-page docs in one inference
+* use giant contexts
+* analyze all project files at once
+
+---
+
+# DO:
+
+* retrieve relevant chunks
+* generate section-by-section
+* queue generation jobs
+* unload inactive models
+* cap token output
+
+---
+
+# BEST FINAL ARCHITECTURE
+
+```text id="mgsw8z"
+AI Document Studio
+│
+├── Domain Engine
+├── Project Context Engine
+├── Template Registry
+├── Retrieval System
+├── Document Planner
+├── Section Generator
+├── Enhancement Engine
+├── Export Engine
+└── Version Manager
+```
+
+---
+
+# MOST IMPORTANT FINAL INSIGHT
+
+Your workflow is no longer:
+
+```text id="yrv0wk"
+AI chat
+```
+
+It is becoming:
+
+```text id="cv1bgu"
+AI-powered structured document operating system
+```
+
+That is a much more scalable and enterprise-grade direction.

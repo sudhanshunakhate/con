@@ -1,0 +1,14 @@
+create a login page  for this project 
+
+the login page must be added on the databse with credentials and the password must be in hash type storing  
+
+
+make sure there will be a login page and signup page 
+
+the signup page will have   username user passowrd 
+
+signin page will have user name and password 
+
+make sure it must  be saved in databse in a user detail table   it must have column  like user id ,user name ,password (in hash),login time , and IP address of that system's internet address ,IP
+
+ keep the login page dynamic featuristic yet standarize UI 

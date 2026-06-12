@@ -1,0 +1,42 @@
+1. How to Enter the Database Console
+Run this command from your backend/ folder:
+
+bash
+sqlite3 sql_app.db
+2. Useful Queries for your Terminal
+Once you are inside the sqlite> console, you can use these commands:
+
+View all Tables
+sql
+.tables
+View Table Structure (Columns)
+sql
+.schema users
+View Data (Select)
+sql
+SELECT * FROM users;
+-- To make it look like a pretty table first run:
+.mode table
+SELECT username, login_time FROM users;
+Delete a User (Delete)
+sql
+-- Replace 'john_doe' with the actual username
+DELETE FROM users WHERE username = 'john_doe';
+Delete a Specific Conversation
+sql
+DELETE FROM conversations WHERE id = 'your-conversation-id-here';
+Manually Add a User (Insert)
+Note: This is not recommended for production because passwords must be hashed, but for testing:
+
+sql
+INSERT INTO users (user_id, username, password, login_time, ip_address) 
+VALUES ('test-uuid', 'tester', 'hashed-pass-here', '2023-10-01 12:00:00', '127.0.0.1');
+Wipe All Conversations (Dangerous!)
+sql
+DELETE FROM conversations;
+DELETE FROM messages;
+3. How to Exit
+To leave the database console and go back to your normal terminal, type:
+
+sql
+.exit

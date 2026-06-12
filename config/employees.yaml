@@ -1,0 +1,259 @@
+employees:
+  - name: Kailash Murlidhar Bhandakkar
+    email: kbhandakkar@microproindia.com
+  - name: Manish Subhashchandra Sharma
+    email: msharma@microproindia.com
+  - name: Sanjay Badguye
+    email: sbadguye@microproindia.com
+  - name: Anirudha Dinkarrao Ashtikar
+    email: aashtikar@microproindia.com
+  - name: Kapil Jagdish Dhiria
+    email: kdhiria@microproindia.com
+  - name: Vinay Dekate
+    email: vdekate@microproindia.com
+  - name: Akshata Mahajan
+    email: amahajan@microproindia.com
+  - name: Akshay Alshi
+    email: aalshi@microproindia.com
+  - name: Sham Awachat
+    email: sawachat@microproindia.com
+  - name: Dipanjay Waghade
+    email: dwaghade@microproindia.com
+  - name: Nikku Dubey
+    email: ndubey@microproindia.com
+  - name: Ankush Bhure
+    email: abhure@microproindia.com
+  - name: Vikram Sarve
+    email: vsarve@microproindia.com
+  - name: Tejal Chandure
+    email: tchandure@microproindia.com
+  - name: Shruti Prashant Jumale
+    email: sjumale@microproindia.com
+  - name: Dnyaneshwari Nare
+    email: dnare@microproindia.com
+  - name: Rutuja Modak
+    email: rmodak@microproindia.com
+  - name: Bhargavi Deshmukh
+    email: bdeshmukh@microproindia.com
+  - name: Anshul Ghumadwar
+    email: aghumadwar@microproindia.com
+  - name: Anjali Rathod
+    email: arathod@microproindia.com
+  - name: Swati Khatri
+    email: skhatri@microproindia.com
+  - name: Vaishnavi Gawande
+    email: vgawande@microproindia.com
+  - name: Mohit Padole
+    email: mpadole@microproindia.com
+  - name: Nikitesh Parekar
+    email: nparekar@microproindia.com
+  - name: Tejal Zade
+    email: tzade@microproindia.com
+  - name: Ankit Ninave
+    email: aninave@microproindia.com
+  - name: Janvi Ingole
+    email: jingole@microproindia.com
+  - name: Sumant Joshi
+    email: sjoshi@microproindia.com
+  - name: SULABH SINGH PARIHAR
+    email: sparihar@microproindia.com
+  - name: Akash Jamgade
+    email: ajamgade@microproindia.com
+  - name: Sagar Bhise
+    email: sbhise@microproindia.com
+  - name: Priti Neware
+    email: pneware@microproindia.com
+  - name: Gajanan Bharti
+    email: rrbharti@microproindia.com
+  - name: Ganesh Iwnate
+    email: giwnate@microproindia.com
+  - name: Vijay Gopnarayan
+    email: vgopnarayan@microproindia.com
+  - name: Surbhi R. Dubey
+    email: sdubey@microproindia.com
+  - name: Sanika Sapkale
+    email: ssapkale@microproindia.com
+  - name: Yukta Morey
+    email: ymorey@microproindia.com
+  - name: Vijay Shankar Bhoi
+    email: vbhoi@microproindia.com
+  - name: Revati Khandare
+    email: rkhandare@microproindia.com
+  - name: Rizwan Hamid Bhai Qureshi
+    email: rqureshi@microproindia.com
+  - name: Sarang Purushottam Chauhan
+    email: schauhan@microproindia.com
+  - name: Tejas Harshe
+    email: tharshe@microproindia.com
+  - name: Sakshi Koche
+    email: skoche@microproindia.com
+  - name: Sanket Dnyaneshwarrao Dambhe
+    email: sdambhe@microproindia.com
+  - name: Tanmay Laxmikant Dorle
+    email: tdorle@microproindia.com
+  - name: Suraj Ananda Kapate
+    email: skapate@microproindia.com
+  - name: Priya Rupram Wadighare
+    email: pwadighare@microproindia.com
+  - name: Sayali Katole
+    email: skatole@microproindia.com
+  - name: Kushal Gulabrao Kadu
+    email: kkadu@microproindia.com
+  - name: Rahul Sushil Aboti
+    email: raboti@microproindia.com
+  - name: Sakshi Patil
+    email: spatil@microproindia.com
+  - name: Akansha Timande
+    email: atimande@microproindia.com
+  - name: Avinash Maind
+    email: amaind@microproindia.com
+  - name: Mohammed Arshad Rangoonwala
+    email: arangoonwala@microproindia.com
+  - name: Mohan Bhambere
+    email: mbhambere@microproindia.com
+  - name: Mohammed Danish Kashmiri
+    email: dkashmiri@microproindia.com
+  - name: Hanshu Thakur
+    email: hthakur@microproindia.com
+  - name: Mayur Sanjayrao Akotkar
+    email: makotkar@microproindia.com
+  - name: Akshay Diliprao Telkunte
+    email: atelkunte@microproindia.com
+  - name: Parshva Choradia
+    email: pchoradia@microproindia.com
+  - name: Radheshyam Savli Dahare
+    email: rdhare@microproindia.com
+  - name: Rajendra Diwate
+    email: rdiwate@microproindia.com
+  - name: Samvedna Mangesh Kukwase
+    email: skukwase@microproindia.com
+  - name: Swapnil Tulsidas Bante
+    email: sbante@microproindia.com
+  - name: Yash Dhoot
+    email: ydhoot@microproindia.com
+  - name: Vinit Pande
+    email: vpande@microproindia.com
+  - name: Parimal Deorao Bawane
+    email: pbawane@microproindia.com
+  - name: Mrunali Amol Dahiwale
+    email: mdahiwale@microproindia.com
+  - name: Roshan Beniram Gedam
+    email: rgedam@microproindia.com
+  - name: Roshani Tikaram Mulunde
+    email: rmulunde@microproindia.com
+  - name: Prashik Dilip Tiple
+    email: ptiple@microproindia.com
+  - name: Sumaiya Kausar
+    email: skausar@microproindia.com
+  - name: Mayuresh Jagdish Gajbhiye
+    email: mgajbhiye@microproindia.com
+  - name: Gaurav Baban Vighe
+    email: gvighe@microproindia.com
+  - name: Ankit Dilip Lede
+    email: alede@microproindia.com
+  - name: Riddhi Gadewar
+    email: rgadewar@microproindia.com
+  - name: Kajal Sanjay Sahu
+    email: ksahu@microproindia.com
+  - name: Masum Duhijod
+    email: mduhijod@microproindia.com
+  - name: Hussain Darbar
+    email: hdarbar@microproindia.com
+  - name: Sohail Khan
+    email: skhan@microproindia.com
+  - name: Aditya Selokar
+    email: aselokar@microproindia.com
+  - name: Aditya Bang
+    email: abang@microproindia.com
+  - name: Mayur Bagare
+    email: mbagare@microproindia.com
+  - name: Siddhant Alone
+    email: salone@microproindia.com
+  - name: Rohan Joshi
+    email: rjoshi@microproindia.com
+  - name: Yogita Dhumale
+    email: ydhumale@microproindia.com
+  - name: Robin Bastian
+    email: rbastian@microproindia.com
+  - name: Aditya Indurkar
+    email: aindurkar@microproindia.com
+  - name: Vishal Nagose
+    email: vnagose@microproindia.com
+  - name: Rahul Sarve
+    email: rsarve@microproindia.com
+  - name: Aniket Meshram
+    email: ameshram@microproindia.com
+  - name: Saurabh Nagrale
+    email: snagrale@microproindia.com
+  - name: Nilesh Thakre
+    email: nthakre@microproindia.com
+  - name: Chetan Barbude
+    email: cbarbude@microproindia.com
+  - name: Vishal Gabel
+    email: vgabel@microproindia.com
+  - name: Shweta Bhaje
+    email: sbhaje@microproindia.com
+  - name: Sudhanshu Nakhate
+    email: snakhate@microproindia.com
+  - name: Mayur Kshirsagar
+    email: mkshirsagar@microproindia.com
+  - name: Vishal Drugwar
+    email: vdrugwar@microproindia.com
+  - name: Md. Elaf Akhter
+    email: eakhter@microproindia.com
+  - name: Pratik Badguye
+    email: pbadguye@microproindia.com
+  - name: Sarang Hedaoo
+    email: shedaoo@microproindia.com
+  - name: Nirmala Kadam
+    email: nkadam@microproindia.com
+  - name: Bhagvanti Khandate
+    email: bkhandate@microproindia.com
+  - name: Nityanand Gawande
+    email: ngawande@microproindia.com
+  - name: Kalyani Selokar
+    email: kselokar@microproindia.com
+  - name: Kalyani Bangare
+    email: kbangare@microproindia.com
+  - name: Sonali Pawar
+    email: spawar@microproindia.com
+  - name: Saurabh Thakare
+    email: sthakare@microproindia.com
+  - name: Subodh Bijagare
+    email: sbijagare@microproindia.com
+  - name: Sonu Karemore
+    email: skaremore@microproindia.com
+  - name: Amit Peshkar
+    email: apeshkar@microproindia.com
+  - name: Amol Pramod Wagh
+    email: awagh@microproindia.com
+  - name: Aparna Vinod Kubde
+    email: akubde@microproindia.com
+  - name: Mahesh Prakash Tambhekar
+    email: mtambhekar@microproindia.com
+  - name: Natwarlal Kundanlal Bareju
+    email: nbareju@microproindia.com
+  - name: Niranjan Ramrao Batthe
+    email: nbatthe@microproindia.com
+  - name: Prasanna Suresh Saoji
+    email: psaoji@microproindia.com
+  - name: Rahul Devidas Meshram
+    email: rmeshram@microproindia.com
+  - name: Ramesh Ramchandra Panicker
+    email: rpanicker@microproindia.com
+  - name: Sanjay Krishnarao Gonnade
+    email: sgonnade@microproindia.com
+  - name: Shrikant Suresh Gawande
+    email: sgawande@microproindia.com
+  - name: Subhash Ashok Ratnaparkhi
+    email: sratnaparkhi@microproindia.com
+  - name: Swapnil Narayan Dhore
+    email: sdhore@microproindia.com
+  - name: Mahesh Shridharrao Raut
+    email: mraut@microproindia.com
+  - name: Nilesh Bhujangrao Panpatte
+    email: npanpatte@microproindia.com
+  - name: Meher Pophali
+    email: mpophali@microproindia.com
+  - name: Vishwas Ashtikar
+    email: vashtikar@microproindia.com

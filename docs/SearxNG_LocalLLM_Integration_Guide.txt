@@ -1,0 +1,852 @@
+================================================================================
+       SearxNG + Local LLM Integration Guide
+       Web Grounding for Your Local LLM Chat Application
+================================================================================
+
+Author  : Integration Setup Guide
+Version : 1.0
+Topic   : Configure SearxNG as a free web search API and integrate it with
+          a local LLM (Ollama / LM Studio) chat web application with a
+          manual "Ground with Web Search" toggle feature.
+
+--------------------------------------------------------------------------------
+TABLE OF CONTENTS
+--------------------------------------------------------------------------------
+
+  1. Overview & Architecture
+  2. Prerequisites
+  3. Phase 1 — Install & Run SearxNG Locally
+  4. Phase 2 — Enable & Test the JSON API
+  5. Phase 3 — Build the Backend Search Proxy
+  6. Phase 4 — Add the Toggle Button to Your Chat UI
+  7. Phase 5 — Wire the Grounding Logic (Core Integration)
+  8. Phase 6 — Configure SearxNG Engines (Optional but Recommended)
+  9. Phase 7 — Prompt Engineering for Grounded Responses
+ 10. Troubleshooting Common Issues
+ 11. Full Flow Summary
+ 12. Final Checklist
+
+================================================================================
+1. OVERVIEW & ARCHITECTURE
+================================================================================
+
+What is this integration?
+--------------------------
+This setup allows your local LLM chat application to optionally "ground"
+its responses using live web search results fetched via SearxNG — a free,
+self-hosted, privacy-respecting meta-search engine.
+
+When the user manually enables the "Ground with Web Search" toggle:
+  - The user's prompt is sent to SearxNG first
+  - SearxNG fetches results from Google, Bing, DuckDuckGo, etc.
+  - The top result snippets are injected into the LLM's system prompt
+  - The LLM then answers using both its training data AND fresh web context
+
+This is called RAG-lite (Retrieval-Augmented Generation without a vector DB).
+
+Architecture Flow:
+------------------
+
+  [User types a prompt]
+          |
+          v
+  [Chat Web UI]
+    Toggle ON? ─── YES ──> [SearxNG API @ localhost:8080]
+          |                        |
+          NO                       v
+          |               [Top 5 search snippets (JSON)]
+          |                        |
+          |                        v
+          |               [Augment system prompt with snippets]
+          |                        |
+          └──────────┬─────────────┘
+                     v
+          [Local LLM — Ollama / LM Studio]
+                     |
+                     v
+          [Response streamed back to user]
+
+Key Benefit: No paid API keys required. SearxNG aggregates multiple
+search engines for free, running entirely on your local machine.
+
+================================================================================
+2. PREREQUISITES
+================================================================================
+
+Before starting, make sure you have the following installed:
+
+  Software Required:
+  ------------------
+  [ ] Docker Desktop (for running SearxNG as a container)
+      Download: https://www.docker.com/products/docker-desktop
+
+  [ ] A running Local LLM setup — one of:
+        - Ollama         (recommended) → https://ollama.com
+        - LM Studio                    → https://lmstudio.ai
+        - LocalAI                      → https://localai.io
+
+  [ ] A web-based LLM chat application (your existing project)
+        - Backend: Node.js (Express) OR Python (FastAPI / Flask)
+        - Frontend: HTML/JS or any framework (React, Vue, etc.)
+
+  [ ] curl or a REST client (Postman / Thunder Client) for API testing
+
+  Ports that will be used:
+  ------------------------
+    8080   → SearxNG web UI and JSON API
+    11434  → Ollama LLM API (default)
+    1234   → LM Studio API (default)
+    Your app's port (e.g. 3000 or 8000)
+
+================================================================================
+3. PHASE 1 — INSTALL & RUN SearxNG LOCALLY
+================================================================================
+
+SearxNG runs as a Docker container. It is lightweight, free, and requires
+no registration or API keys.
+
+Step 1.1 — Create a local config folder
+----------------------------------------
+Open your terminal and run:
+
+    mkdir -p ~/searxng-data
+
+This folder will hold SearxNG's configuration file (settings.yml).
+
+Step 1.2 — Pull and start the SearxNG Docker container
+--------------------------------------------------------
+Run the following command:
+
+    docker run -d \
+      --name searxng \
+      -p 8080:8080 \
+      -v ~/searxng-data:/etc/searxng \
+      --restart unless-stopped \
+      searxng/searxng:latest
+
+Explanation of flags:
+  -d                         → Run in background (detached mode)
+  --name searxng             → Name the container "searxng"
+  -p 8080:8080               → Map container port 8080 to your machine's 8080
+  -v ~/searxng-data:/etc/searxng → Mount local config folder into container
+  --restart unless-stopped   → Auto-restart SearxNG if your machine reboots
+
+Step 1.3 — Verify SearxNG is running
+--------------------------------------
+Open your browser and go to:
+
+    http://localhost:8080
+
+You should see the SearxNG search interface. Try a test search to confirm
+it is working correctly. If you see results, SearxNG is live.
+
+To check the container status via terminal:
+
+    docker ps
+
+You should see "searxng" listed with status "Up".
+
+================================================================================
+4. PHASE 2 — ENABLE & TEST THE JSON API
+================================================================================
+
+By default, SearxNG only returns HTML. You need to enable JSON format
+so your backend can parse the results programmatically.
+
+Step 2.1 — Edit the settings.yml file
+---------------------------------------
+The config file was generated when SearxNG first started.
+Open it in a text editor:
+
+    nano ~/searxng-data/settings.yml
+
+    (or use VS Code: code ~/searxng-data/settings.yml)
+
+Step 2.2 — Enable JSON output format
+--------------------------------------
+Find the "search:" section in settings.yml. It will look like:
+
+    search:
+      formats:
+        - html
+
+Change it to:
+
+    search:
+      formats:
+        - html
+        - json
+
+Save the file (Ctrl+S, then Ctrl+X if using nano).
+
+Step 2.3 — Restart SearxNG to apply changes
+---------------------------------------------
+    docker restart searxng
+
+Wait 5-10 seconds for it to restart fully.
+
+Step 2.4 — Test the JSON API
+------------------------------
+In your browser or using curl, make this request:
+
+    http://localhost:8080/search?q=latest+AI+news&format=json
+
+Using curl:
+
+    curl "http://localhost:8080/search?q=what+is+quantum+computing&format=json"
+
+Expected response structure:
+
+    {
+      "query": "what is quantum computing",
+      "results": [
+        {
+          "title": "What is Quantum Computing? - IBM",
+          "url": "https://www.ibm.com/topics/quantum-computing",
+          "content": "Quantum computing is a rapidly emerging technology...",
+          "engine": "google",
+          "score": 1.0
+        },
+        ...
+      ],
+      "number_of_results": 10
+    }
+
+The fields you will use in your integration:
+  "title"   → The page title
+  "url"     → Source URL
+  "content" → The search snippet / summary text  ← most important
+
+If you see this JSON response, the API is working correctly.
+
+================================================================================
+5. PHASE 3 — BUILD THE BACKEND SEARCH PROXY
+================================================================================
+
+Your chat application's backend needs a /api/search endpoint that:
+  1. Receives the user's query
+  2. Forwards it to SearxNG
+  3. Returns cleaned-up JSON snippets to the frontend
+
+Why a proxy instead of calling SearxNG directly from the browser?
+→ Avoids CORS (Cross-Origin) issues in the browser
+→ Lets you filter, clean, and limit results server-side
+→ Keeps your SearxNG port internal (not exposed to the internet)
+
+------------------------------
+Option A: Node.js with Express
+------------------------------
+
+Install the required package if not already present:
+
+    npm install express node-fetch
+
+Add this route to your Express app (server.js or app.js):
+
+    const express = require('express');
+    const fetch   = require('node-fetch');
+    const app     = express();
+
+    app.get('/api/search', async (req, res) => {
+      try {
+        const query = req.query.q;
+
+        if (!query) {
+          return res.status(400).json({ error: 'Query parameter q is required' });
+        }
+
+        // Build the SearxNG API URL
+        const searxUrl = `http://localhost:8080/search` +
+          `?q=${encodeURIComponent(query)}` +
+          `&format=json` +
+          `&language=en` +
+          `&categories=general`;
+
+        const response = await fetch(searxUrl);
+        const data     = await response.json();
+
+        // Extract and clean top 5 results
+        const snippets = (data.results || []).slice(0, 5).map(r => ({
+          title   : r.title   || 'No title',
+          url     : r.url     || '',
+          snippet : r.content || 'No description available'
+        }));
+
+        res.json({ results: snippets });
+
+      } catch (error) {
+        console.error('Search proxy error:', error);
+        res.status(500).json({ error: 'Search failed', details: error.message });
+      }
+    });
+
+------------------------------
+Option B: Python with FastAPI
+------------------------------
+
+Install dependencies:
+
+    pip install fastapi uvicorn httpx
+
+Add this to your FastAPI app (main.py):
+
+    from fastapi import FastAPI, Query, HTTPException
+    from urllib.parse import quote
+    import httpx
+
+    app = FastAPI()
+
+    @app.get("/api/search")
+    async def search(q: str = Query(..., description="Search query")):
+        try:
+            searx_url = (
+                f"http://localhost:8080/search"
+                f"?q={quote(q)}"
+                f"&format=json"
+                f"&language=en"
+                f"&categories=general"
+            )
+
+            async with httpx.AsyncClient(timeout=10.0) as client:
+                response = await client.get(searx_url)
+                data     = response.json()
+
+            results = data.get("results", [])[:5]
+
+            return {
+                "results": [
+                    {
+                        "title"  : r.get("title", "No title"),
+                        "url"    : r.get("url", ""),
+                        "snippet": r.get("content", "No description available")
+                    }
+                    for r in results
+                ]
+            }
+
+        except Exception as e:
+            raise HTTPException(status_code=500, detail=str(e))
+
+------------------------------
+Option C: Python with Flask
+------------------------------
+
+Install dependencies:
+
+    pip install flask requests
+
+Add this to your Flask app:
+
+    from flask import Flask, request, jsonify
+    import requests
+    from urllib.parse import quote
+
+    app = Flask(__name__)
+
+    @app.route('/api/search')
+    def search():
+        query = request.args.get('q', '')
+        if not query:
+            return jsonify({'error': 'Query required'}), 400
+
+        try:
+            searx_url = (
+                f"http://localhost:8080/search"
+                f"?q={quote(query)}&format=json&language=en"
+            )
+            response = requests.get(searx_url, timeout=10)
+            data     = response.json()
+            results  = data.get('results', [])[:5]
+
+            return jsonify({
+                'results': [
+                    {
+                        'title'  : r.get('title', ''),
+                        'url'    : r.get('url', ''),
+                        'snippet': r.get('content', '')
+                    }
+                    for r in results
+                ]
+            })
+        except Exception as e:
+            return jsonify({'error': str(e)}), 500
+
+Test your proxy after starting your server:
+
+    curl "http://localhost:3000/api/search?q=what+is+machine+learning"
+
+================================================================================
+6. PHASE 4 — ADD THE TOGGLE BUTTON TO YOUR CHAT UI
+================================================================================
+
+Add a "Ground with Web Search" toggle to your chat interface. When active,
+every prompt will be enriched with SearxNG results before reaching the LLM.
+
+Step 6.1 — HTML for the toggle button
+---------------------------------------
+Place this near your chat input area:
+
+    <div class="search-toggle-container">
+      <button
+        id="search-toggle-btn"
+        class="search-toggle inactive"
+        onclick="toggleWebSearch()"
+        title="Enable grounding with live web search results"
+      >
+        🔍 Ground with Web Search
+      </button>
+      <span id="search-status" class="status-label">Web search: OFF</span>
+    </div>
+
+Step 6.2 — CSS for the toggle
+-------------------------------
+Add this to your stylesheet:
+
+    .search-toggle {
+      padding: 8px 16px;
+      border: 1px solid #ccc;
+      border-radius: 20px;
+      cursor: pointer;
+      font-size: 14px;
+      background: #f5f5f5;
+      color: #555;
+      transition: all 0.2s ease;
+    }
+
+    .search-toggle.active {
+      background: #1a73e8;
+      color: white;
+      border-color: #1a73e8;
+      box-shadow: 0 2px 6px rgba(26, 115, 232, 0.3);
+    }
+
+    .status-label {
+      font-size: 12px;
+      color: #888;
+      margin-left: 10px;
+    }
+
+Step 6.3 — JavaScript for the toggle state
+--------------------------------------------
+Add this to your chat script:
+
+    let webSearchEnabled = false;
+
+    function toggleWebSearch() {
+      webSearchEnabled = !webSearchEnabled;
+
+      const btn    = document.getElementById('search-toggle-btn');
+      const status = document.getElementById('search-status');
+
+      if (webSearchEnabled) {
+        btn.classList.remove('inactive');
+        btn.classList.add('active');
+        btn.textContent = '🔍 Web Search: ON';
+        status.textContent = 'Web search: ON — responses will use live results';
+        status.style.color = '#1a73e8';
+      } else {
+        btn.classList.remove('active');
+        btn.classList.add('inactive');
+        btn.textContent = '🔍 Ground with Web Search';
+        status.textContent = 'Web search: OFF';
+        status.style.color = '#888';
+      }
+    }
+
+================================================================================
+7. PHASE 5 — WIRE THE GROUNDING LOGIC (CORE INTEGRATION)
+================================================================================
+
+This is the most important phase. When the user submits a message:
+  - If toggle is OFF → send the prompt directly to the LLM
+  - If toggle is ON  → fetch search results first, build an augmented
+                       system prompt, then send both to the LLM
+
+Step 7.1 — The core sendMessage function
+------------------------------------------
+
+    async function sendMessage() {
+      const inputEl   = document.getElementById('user-input');
+      const userQuery = inputEl.value.trim();
+
+      if (!userQuery) return;
+
+      appendMessage('user', userQuery);
+      inputEl.value = '';
+
+      // Show a loading indicator
+      const loadingId = showLoading();
+
+      try {
+        let systemPrompt = "";
+
+        // ── GROUNDING STEP ──────────────────────────────────────────
+        if (webSearchEnabled) {
+          updateLoadingMessage(loadingId, "🔍 Searching the web...");
+
+          const searchRes = await fetch(
+            `/api/search?q=${encodeURIComponent(userQuery)}`
+          );
+          const searchData = await searchRes.json();
+
+          if (searchData.results && searchData.results.length > 0) {
+            // Build the context block from search snippets
+            const contextBlock = searchData.results
+              .map((r, i) =>
+                `[${i + 1}] ${r.title}\n` +
+                `    Snippet : ${r.snippet}\n` +
+                `    Source  : ${r.url}`
+              )
+              .join('\n\n');
+
+            systemPrompt =
+              `You are a helpful assistant. The user asked a question and ` +
+              `the following live web search results were retrieved to help ` +
+              `you give an accurate, up-to-date answer.\n\n` +
+              `=== WEB SEARCH RESULTS ===\n\n` +
+              `${contextBlock}\n\n` +
+              `=== END OF SEARCH RESULTS ===\n\n` +
+              `Use the above results to answer accurately. Always mention ` +
+              `the source URL when referencing specific information. ` +
+              `If the results don't fully answer the question, say so and ` +
+              `supplement with your own knowledge.`;
+
+            updateLoadingMessage(loadingId, "💬 Generating response...");
+          }
+        }
+        // ── END GROUNDING STEP ──────────────────────────────────────
+
+        // Send to your local LLM
+        const llmResponse = await callLocalLLM(userQuery, systemPrompt);
+        removeLoading(loadingId);
+        appendMessage('assistant', llmResponse);
+
+      } catch (error) {
+        removeLoading(loadingId);
+        appendMessage('error', 'Something went wrong: ' + error.message);
+      }
+    }
+
+Step 7.2 — Calling Ollama (recommended local LLM)
+---------------------------------------------------
+
+    async function callLocalLLM(userMessage, systemPrompt = "") {
+      const messages = [];
+
+      // Add system prompt only if it has content
+      if (systemPrompt) {
+        messages.push({ role: "system", content: systemPrompt });
+      }
+
+      messages.push({ role: "user", content: userMessage });
+
+      const response = await fetch("http://localhost:11434/api/chat", {
+        method : "POST",
+        headers: { "Content-Type": "application/json" },
+        body   : JSON.stringify({
+          model   : "llama3",    // Change to your model name
+          messages: messages,
+          stream  : false        // Set to true for streaming output
+        })
+      });
+
+      const data = await response.json();
+      return data.message?.content || "No response received.";
+    }
+
+Step 7.3 — Calling LM Studio instead
+--------------------------------------
+LM Studio exposes an OpenAI-compatible API. Replace the fetch in
+callLocalLLM() with:
+
+    const response = await fetch("http://localhost:1234/v1/chat/completions", {
+      method : "POST",
+      headers: { "Content-Type": "application/json" },
+      body   : JSON.stringify({
+        model   : "local-model",   // LM Studio uses this as a placeholder
+        messages: messages,
+        stream  : false
+      })
+    });
+
+    const data = await response.json();
+    return data.choices?.[0]?.message?.content || "No response.";
+
+Step 7.4 — Streaming responses (optional but better UX)
+---------------------------------------------------------
+For real-time token streaming with Ollama:
+
+    async function callLocalLLMStreaming(userMessage, systemPrompt = "") {
+      const messages = [];
+      if (systemPrompt) messages.push({ role: "system", content: systemPrompt });
+      messages.push({ role: "user", content: userMessage });
+
+      const response = await fetch("http://localhost:11434/api/chat", {
+        method : "POST",
+        headers: { "Content-Type": "application/json" },
+        body   : JSON.stringify({ model: "llama3", messages, stream: true })
+      });
+
+      const reader  = response.body.getReader();
+      const decoder = new TextDecoder();
+      let   fullText = "";
+
+      // Create a message bubble to stream into
+      const msgEl = createStreamingBubble();
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+
+        const chunk = decoder.decode(value, { stream: true });
+        const lines = chunk.split('\n').filter(Boolean);
+
+        for (const line of lines) {
+          try {
+            const json    = JSON.parse(line);
+            const token   = json.message?.content || '';
+            fullText     += token;
+            msgEl.textContent = fullText;
+          } catch {}
+        }
+      }
+
+      return fullText;
+    }
+
+================================================================================
+8. PHASE 6 — CONFIGURE SearxNG ENGINES (OPTIONAL)
+================================================================================
+
+By default SearxNG queries many search engines. You can customize which
+engines are active for better speed and relevance.
+
+Step 8.1 — Open settings.yml
+------------------------------
+
+    nano ~/searxng-data/settings.yml
+
+Step 8.2 — Configure specific engines
+---------------------------------------
+Find or add the "engines:" section:
+
+    engines:
+      - name: google
+        engine: google
+        shortcut: g
+        disabled: false
+        weight: 2.0         # Higher weight = results prioritized
+
+      - name: bing
+        engine: bing
+        shortcut: b
+        disabled: false
+        weight: 1.5
+
+      - name: duckduckgo
+        engine: duckduckgo
+        shortcut: d
+        disabled: false
+        weight: 1.0
+
+      - name: wikipedia
+        engine: wikipedia
+        shortcut: wp
+        disabled: false
+        weight: 2.0         # Great for factual grounding
+
+      - name: stackoverflow
+        engine: stackoverflow
+        shortcut: so
+        disabled: false     # Useful if your LLM handles code questions
+
+Step 8.3 — Search by category in your API call
+------------------------------------------------
+Add a categories parameter to your SearxNG URL for targeted searches:
+
+    General:  &categories=general
+    News:     &categories=news
+    Science:  &categories=science
+    Code:     &categories=it
+
+Example — if the user's question contains words like "news", "today",
+"latest", you can auto-switch to the news category:
+
+    const isNewsQuery = /news|today|latest|current|recent/i.test(userQuery);
+    const category    = isNewsQuery ? 'news' : 'general';
+    const searxUrl    = `http://localhost:8080/search?q=...&categories=${category}`;
+
+Step 8.4 — Restart after any settings.yml change
+--------------------------------------------------
+
+    docker restart searxng
+
+================================================================================
+9. PHASE 7 — PROMPT ENGINEERING FOR GROUNDED RESPONSES
+================================================================================
+
+The quality of the LLM's grounded answer depends heavily on how you
+structure the system prompt with the search context.
+
+Recommended system prompt template:
+-------------------------------------
+
+    You are a knowledgeable and helpful assistant.
+    The user has asked a question and the following live web search
+    results have been retrieved to help provide an accurate, current answer.
+
+    === WEB SEARCH CONTEXT ===
+    [1] {title_1}
+        {snippet_1}
+        Source: {url_1}
+
+    [2] {title_2}
+        {snippet_2}
+        Source: {url_2}
+
+    [3] {title_3}
+        {snippet_3}
+        Source: {url_3}
+    === END CONTEXT ===
+
+    Instructions:
+    - Base your answer primarily on the above search results.
+    - Cite the source number (e.g. [1], [2]) when using specific information.
+    - If the search results are insufficient or outdated, say so and
+      supplement with your own training knowledge.
+    - Keep your response clear, concise, and well-organized.
+    - Do not fabricate information not found in the results or your training.
+
+Tips for better grounding:
+---------------------------
+  1. Limit to top 3-5 results — more context can confuse smaller models.
+  2. Truncate long snippets to ~300 characters each to stay within
+     the model's context window.
+  3. For news queries, sort results by date if SearxNG returns timestamps.
+  4. For coding queries, include the Stack Overflow engine and pass
+     the full code snippet if short enough.
+
+Snippet length limit example (JavaScript):
+
+    const snippet = (r.content || '').substring(0, 300);
+
+================================================================================
+10. TROUBLESHOOTING COMMON ISSUES
+================================================================================
+
+ISSUE: SearxNG returns empty results
+  CAUSE : Some engines (Google) may block automated queries temporarily.
+  FIX   : Enable more engines in settings.yml (Bing, DDG, Mojeek, Brave).
+           Alternatively add a small delay between requests.
+
+ISSUE: JSON API returns 404 or HTML instead of JSON
+  CAUSE : JSON format not enabled in settings.yml.
+  FIX   : Confirm "- json" is under "formats:" in settings.yml and
+           restart the container (docker restart searxng).
+
+ISSUE: CORS error in browser when calling SearxNG directly
+  CAUSE : Browser blocks cross-origin requests.
+  FIX   : Always call SearxNG from your backend proxy, not directly
+          from the browser. Use your /api/search endpoint.
+
+ISSUE: LLM ignores the search context
+  CAUSE : System prompt may be too long or the model is small.
+  FIX   : Reduce the number of results to 3. Shorten snippets.
+           Use a stronger instruction like "You MUST use these results."
+
+ISSUE: SearxNG container stops unexpectedly
+  CAUSE : Docker is not running, or resource limits hit.
+  FIX   : Run: docker start searxng
+           Check logs: docker logs searxng
+
+ISSUE: Slow search responses (>5 seconds)
+  CAUSE : Too many engines queried simultaneously.
+  FIX   : Disable unused engines in settings.yml. Limit to 3-4 engines.
+           Add timeout handling in your proxy (recommend 8-10 second timeout).
+
+ISSUE: Search results in wrong language
+  CAUSE : Language parameter not set.
+  FIX   : Add &language=en-US (or your language) to the SearxNG URL.
+
+================================================================================
+11. FULL FLOW SUMMARY
+================================================================================
+
+Here is the complete end-to-end flow when a user sends a grounded message:
+
+  1. USER types a message in the chat UI and clicks Send.
+
+  2. FRONTEND checks if webSearchEnabled === true.
+
+  3. If YES:
+     a. Frontend calls GET /api/search?q={user_message}
+     b. Backend proxy calls SearxNG: GET localhost:8080/search?q=...&format=json
+     c. SearxNG queries Google, Bing, DuckDuckGo, etc. simultaneously
+     d. SearxNG returns a JSON array of results
+     e. Backend extracts top 5 results (title + snippet + URL)
+     f. Backend returns cleaned JSON to frontend
+
+  4. FRONTEND builds a system prompt:
+       "Here are web search results: [1] ... [2] ... [3] ..."
+
+  5. FRONTEND calls the local LLM API (Ollama/LM Studio) with:
+       messages: [
+         { role: "system", content: <search context prompt> },
+         { role: "user",   content: <original user message> }
+       ]
+
+  6. LOCAL LLM generates a response grounded in the search context.
+
+  7. FRONTEND displays the response, optionally with source citations.
+
+  If toggle is OFF at step 2:
+     - Skip steps 3 and 4
+     - Send only { role: "user", content: userMessage } to the LLM
+
+================================================================================
+12. FINAL CHECKLIST
+================================================================================
+
+Use this checklist to verify your integration is complete:
+
+SEARXNG SETUP
+  [ ] Docker Desktop installed and running
+  [ ] SearxNG container running on port 8080
+  [ ] http://localhost:8080 loads the SearxNG search page
+  [ ] settings.yml updated with "- json" under formats
+  [ ] SearxNG restarted after settings change
+  [ ] JSON API tested: /search?q=test&format=json returns results
+
+BACKEND PROXY
+  [ ] /api/search endpoint added to your backend
+  [ ] Proxy correctly calls SearxNG and returns top 5 results
+  [ ] Error handling added for timeouts and failed requests
+  [ ] Tested with curl or Postman: /api/search?q=hello returns JSON
+
+FRONTEND TOGGLE
+  [ ] "Ground with Web Search" toggle button added to chat UI
+  [ ] Toggle visually changes state (active/inactive styling)
+  [ ] webSearchEnabled variable correctly tracks toggle state
+
+GROUNDING LOGIC
+  [ ] sendMessage() checks webSearchEnabled before calling LLM
+  [ ] Search results injected into system prompt when toggle is ON
+  [ ] Local LLM called with correct messages array format
+  [ ] Responses display correctly in the chat UI
+
+OPTIONAL ENHANCEMENTS
+  [ ] Streaming responses enabled for better UX
+  [ ] Category auto-detection (news vs general) implemented
+  [ ] Snippet length capped at ~300 chars
+  [ ] Source citations shown in the LLM response
+  [ ] SearxNG engines configured and tuned in settings.yml
+
+================================================================================
+                          END OF GUIDE
+================================================================================
+Total Phases   : 7
+Total Steps    : 30+
+LLM Support    : Ollama, LM Studio, LocalAI (OpenAI-compatible)
+Search Engine  : SearxNG (self-hosted, free, no API keys)
+Cost           : $0 — fully local and open-source
+================================================================================
