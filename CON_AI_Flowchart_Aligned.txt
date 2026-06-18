@@ -1,0 +1,377 @@
+## Flowchart: Refactored CON-AI Architecture (16GB RAM Optimized)
+
+```
+┌─────────────────────────────────────────────────────────────────────────┐
+│                         USER QUERY                                      │
+│              (via Frontend Chat Interface)                              │
+└───────────────────────────┬─────────────────────────────────────────────┘
+                            │
+                            ▼
+┌─────────────────────────────────────────────────────────────────────────┐
+│                       1. ENTRY POINT (main.py)                          │
+│                                                                         │
+│   ┌──────────────────────────────┐                                      │
+│   │  Security: Llama Guard 3     │  ← Safety check (unchanged)         │
+│   │  (bypassable via flag)       │                                      │
+│   └──────────────────────────────┘                                      │
+│                                                                         │
+│   ┌──────────────────────────────┐                                      │
+│   │  Check: "conai-orchestrator" │  ← Is this multi-agent mode?        │
+│   │  in request.models?          │                                      │
+│   └──────────┬────────┬──────────┘                                      │
+│              │ YES    │ NO                                              │
+│              ▼        ▼                                                 │
+│   ┌─────────────────┐  ┌────────────────────────────┐                  │
+│   │ Orchestrator    │  │  Standard Single-Model     │                  │
+│   │ Mode           │  │  Path (via Intent Router)   │                  │
+│   └────────┬────────┘  └────────────┬───────────────┘                  │
+└────────────┼─────────────────────────┼──────────────────────────────────┘
+             │                         │
+             │                         ▼
+             │              ┌─────────────────────────────────────┐
+             │              │   MODEL ROUTER (services/model_     │
+             │              │   router.py)                        │
+             │              │   • classifies query intent         │
+             │              │   • queries RAGAS scores table      │
+             │              │   • returns best model for role     │
+             │              │   • falls back to config/models.yaml│
+             │              └─────────────┬───────────────────────┘
+             │                            │
+             │                            ▼ Single Model
+             │                    (e.g. qwen2.5-coder:7b)
+             │
+             ▼
+┌─────────────────────────────────────────────────────────────────────────┐
+│             2. RESOURCE MANAGER (services/resource_manager.py)           │
+│                                                                         │
+│   ┌─────────────────────────────────────────────────────────────────┐   │
+│   │                                                                 │   │
+│   │   STRATEGY: HYBRID (default)                                    │   │
+│   │   ┌─────────────────────────────────────────────────────┐       │   │
+│   │   │  Always-loaded Pool (Priority 1)                    │       │   │
+│   │   │  ┌─────────────────┐                                │       │   │
+│   │   │  │ deepseek-r1:7b   │  ← Supervisor always stays   │       │   │
+│   │   │  └─────────────────┘                                │       │   │
+│   │   └─────────────────────────────────────────────────────┘       │   │
+│   │                                                                 │   │
+│   │   ┌─────────────────────────────────────────────────────┐       │   │
+│   │   │  Swappable Pool (LRU eviction)                      │       │   │
+│   │   │  ┌──────────────┐  ┌──────────────┐  ┌──────────┐  │       │   │
+│   │   │  │ qwen2.5-coder│  │ phi4:7b      │  │ gemma4:4b│  │       │   │
+│   │   │  │ :7b          │  │ (DB)         │  │ (utility)│  │       │   │
+│   │   │  │ (FE+BE)      │  │              │  │          │  │       │   │
+│   │   │  └──────────────┘  └──────────────┘  └──────────┘  │       │   │
+│   │   └─────────────────────────────────────────────────────┘       │   │
+│   │                                                                 │   │
+│   │   MAX RAM: 16GB | OS Reserve: 4GB | Available for models: 12GB │   │
+│   │                                                                 │   │
+│   └─────────────────────────────────────────────────────────────────┘   │
+│                                                                         │
+│   Flow:                                                                 │
+│   1. Request comes for model X                                          │
+│   2. Is X loaded? → YES → Use it                                        │
+│   3. Is X loaded? → NO → Check RAM:                                     │
+│      a. Enough free? → Load X                                           │
+│      b. Not enough? → LRU evict least-used model → Load X               │
+│   4. Still can't load? → Use gemma4:4b (ultra-light fallback, always up)│
+│                                                                         │
+└─────────────────────────────────────────────────────────────────────────┘
+                            │
+                            ▼
+┌─────────────────────────────────────────────────────────────────────────┐
+│          3. CON-AI SUPERVISOR LAYER (orchestrator.py)                    │
+│                                                                         │
+│   ┌─────────────────────────────────────────────────────────────────┐   │
+│   │  Step A: REPOSITORY AWARENESS                                   │   │
+│   │  • Scan project directory                                        │   │
+│   │  • Generate file tree (skip node_modules, .git, etc.)           │   │
+│   │  • Count files → display                                        │   │
+│   └─────────────────────────────────────────────────────────────────┘   │
+│                                    │                                    │
+│                                    ▼                                    │
+│   ┌─────────────────────────────────────────────────────────────────┐   │
+│   │  Step B: SUPERVISOR PLANNING (deepseek-r1:7b)                   │   │
+│   │  • Analyze user query                                           │   │
+│   │  • Break into sub-tasks                                         │   │
+│   │  • Output XML plan:                                             │   │
+│   │    <plan>                                                       │   │
+│   │      <agent name="frontend">...</agent>                         │   │
+│   │      <agent name="backend">...</agent>                          │   │
+│   │      <agent name="db">...</agent>                               │   │
+│   │      <agent name="domain">...</agent>                           │   │
+│   │    </plan>                                                      │   │
+│   │  • Parse plan → identify active agents                          │   │
+│   └─────────────────────────────────────────────────────────────────┘   │
+│                                    │                                    │
+│                                    ▼                                    │
+└─────────────────────────────────────────────────────────────────────────┘
+                            │
+                            ▼
+┌─────────────────────────────────────────────────────────────────────────┐
+│         4. CONTEXT FILTER (services/context_filter.py)                   │
+│                                                                         │
+│   For each active agent, inject only RELEVANT files:                    │
+│                                                                         │
+│   ┌──────────────┐  ┌──────────────┐  ┌──────────────┐                 │
+│   │  FRONTEND    │  │  BACKEND     │  │  DB          │                 │
+│   │  gets:       │  │  gets:       │  │  gets:       │                 │
+│   │  .html .css  │  │  .py .java   │  │  .sql .prisma│                 │
+│   │  .js .jsx    │  │  .yaml .yml  │  │  migrations  │                 │
+│   │  .ts .tsx    │  │  main.py     │  │  schemas     │                 │
+│   │  .vue .svelte│  │  Dockerfile  │  │              │                 │
+│   └──────────────┘  └──────────────┘  └──────────────┘                 │
+│                                                                         │
+│   ● Token budget enforced per agent (e.g. max 4096 tokens context)     │
+│   ● Oldest files truncated first if over budget                        │
+│                                                                         │
+└─────────────────────────────────────────────────────────────────────────┘
+                            │
+                            ▼
+┌─────────────────────────────────────────────────────────────────────────┐
+│         5. PARALLEL AGENT EXECUTION (asyncio.gather)                    │
+│                                                                         │
+│   Agents are grouped by MODEL to avoid redundant loading/unloading:     │
+│                                                                         │
+│   ┌─────────────────────────────────────────────────────────────────┐   │
+│   │  GROUP 1: qwen2.5-coder:7b (runs sequentially within group)     │   │
+│   │  ┌───────────────────┐      ┌───────────────────┐              │   │
+│   │  │  FRONTEND AGENT   │ ──── │  BACKEND AGENT    │  ← same model│   │
+│   │  │  • Generates UI   │      │  • Generates API  │    no reload │   │
+│   │  │  • React/JSX      │      │  • Python/FastAPI │              │   │
+│   │  └────────┬──────────┘      └────────┬──────────┘              │   │
+│   │           │                          │                         │   │
+│   │           ▼                          ▼                         │   │
+│   │  ┌───────────────────┐      ┌───────────────────┐              │   │
+│   │  │ FRONTEND VALIDATOR│      │ BACKEND VALIDATOR │              │   │
+│   │  │ • HTML/JSX syntax │      │ • Python AST check│              │   │
+│   │  │ • CSS validity    │      │ • Import checker  │              │   │
+│   │  │ • 3x self-repair  │      │ • 3x self-repair  │              │   │
+│   │  └───────────────────┘      └───────────────────┘              │   │
+│   └─────────────────────────────────────────────────────────────────┘   │
+│                                                                         │
+│   ┌─────────────────────────────────────────────────────────────────┐   │
+│   │  GROUP 2: phi4:7b (runs when qwen2.5-coder group done)          │   │
+│   │  ┌───────────────────┐                                           │   │
+│   │  │  DB AGENT         │                                           │   │
+│   │  │  • Generates SQL  │                                           │   │
+│   │  │  • Schema design  │                                           │   │
+│   │  └────────┬──────────┘                                           │   │
+│   │           ▼                                                      │   │
+│   │  ┌───────────────────┐                                           │   │
+│   │  │ DB VALIDATOR      │                                           │   │
+│   │  │ • SQL syntax check│                                           │   │
+│   │  │ • sqlparse lib    │                                           │   │
+│   │  │ • 3x self-repair  │                                           │   │
+│   │  └───────────────────┘                                           │   │
+│   └─────────────────────────────────────────────────────────────────┘   │
+│                                                                         │
+│   ┌─────────────────────────────────────────────────────────────────┐   │
+│   │  GROUP 3: gemma4:4b (ultra-light, always loaded)                 │   │
+│   │  ┌───────────────────┐                                           │   │
+│   │  │  DOMAIN AGENT     │                                           │   │
+│   │  │  • General logic  │                                           │   │
+│   │  │  • Documentation  │                                           │   │
+│   │  │  • Explanations  │                                           │   │
+│   │  └───────────────────┘                                           │   │
+│   └─────────────────────────────────────────────────────────────────┘   │
+│                                                                         │
+└─────────────────────────────────────────────────────────────────────────┘
+                            │
+                            ▼
+┌─────────────────────────────────────────────────────────────────────────┐
+│         6. CONTRACT VALIDATOR (services/validators/contract_validator)  │
+│                                                                         │
+│   Cross-checks consistency between agent outputs:                       │
+│                                                                         │
+│   ┌─────────────────────────────────────────────────────────────────┐   │
+│   │  Checks performed:                                              │   │
+│   │                                                                 │   │
+│   │  ✓ Backend mentioned API endpoint /api/users?                   │   │
+│   │    → Frontend should call that endpoint in its generated code    │   │
+│   │                                                                 │   │
+│   │  ✓ DB created table "users" with columns (id, name, email)?     │   │
+│   │    → Backend should reference those exact column names          │   │
+│   │                                                                 │   │
+│   │  ✓ Any naming mismatches? Variable names should be consistent  │   │
+│   │                                                                 │   │
+│   │  If conflicts found → flag to Supervisor for resolution         │   │
+│   └─────────────────────────────────────────────────────────────────┘   │
+│                                                                         │
+└─────────────────────────────────────────────────────────────────────────┘
+                            │
+                            ▼
+┌─────────────────────────────────────────────────────────────────────────┐
+│         7. SUPERVISOR AGGREGATION (deepseek-r1:7b)                      │
+│                                                                         │
+│   Gathers all validated agent outputs and produces final response:      │
+│                                                                         │
+│   ┌─────────────────────────────────────────────────────────────────┐   │
+│   │  • "Frontend Agent contributed navbar component"                │   │
+│   │  • "Backend Agent contributed FastAPI endpoints"               │   │
+│   │  • "DB Agent contributed PostgreSQL schema"                    │   │
+│   │  • Merges into coherent response                                │   │
+│   └─────────────────────────────────────────────────────────────────┘   │
+│                                                                         │
+└─────────────────────────────────────────────────────────────────────────┘
+                            │
+                            ▼
+┌─────────────────────────────────────────────────────────────────────────┐
+│         8. CACHING + LOGGING + FEEDBACK                                 │
+│                                                                         │
+│   ┌─────────────────────┐    ┌─────────────────────┐                   │
+│   │  TTLCache (5 min)   │    │  OrchestrationLog   │                   │
+│   │  Cache full output  │    │  • timing per agent │                   │
+│   │  by query hash      │    │  • tokens used      │                   │
+│   │                     │    │  • RAM used         │                   │
+│   │  If same query      │    │  • success/fail     │                   │
+│   │  within 5 min →     │    │  • RAGAS score      │                   │
+│   │  return cached      │    └──────────┬──────────┘                   │
+│   └─────────────────────┘               │                              │
+│                                          ▼                              │
+│   ┌─────────────────────────────────────────────────────────────────┐   │
+│   │  STREAM TO USER + SAVE TO DATABASE                              │   │
+│   └─────────────────────────────────────────────────────────────────┘   │
+│                                                                         │
+│   ┌─────────────────────────────────────────────────────────────────┐   │
+│   │  USER FEEDBACK (Frontend)                                       │   │
+│   │                                                                 │   │
+│   │  User Message: "Create a login page"                            │   │
+│   │  Assistant Response: [login page code]       👍  👎             │   │
+│   │                                              │    │             │   │
+│   │                ┌─────────────────────────────┘    └──────────┐  │   │
+│   │                ▼                                            ▼  │   │
+│   │   ┌──────────────────────┐                     ┌─────────────┐  │   │
+│   │   │ POST /api/feedback   │                    │ Score: -1   │  │   │
+│   │   │ Update composite     │                    │             │  │   │
+│   │   │ score for this model │                    │ Next time:  │  │   │
+│   │   │ + category           │                    │ try fallback│  │   │
+│   │   └──────────────────────┘                    └─────────────┘  │   │
+│   └─────────────────────────────────────────────────────────────────┘   │
+│                                                                         │
+└─────────────────────────────────────────────────────────────────────────┘
+                            │
+                            ▼
+┌─────────────────────────────────────────────────────────────────────────┐
+│                    9. BACKGROUND: RAGAS EVALUATOR                        │
+│                    (runs every 6 hours via cron/scheduler)               │
+│                                                                         │
+│   ┌─────────────────────────────────────────────────────────────────┐   │
+│   │                                                                 │   │
+│   │   for each model:                                               │   │
+│   │     for each category (frontend, backend, db, domain):          │   │
+│   │       run 20 benchmark test prompts                             │   │
+│   │       ↓                                                         │   │
+│   │       Auto-check (syntax, compilation) = 30% of score          │   │
+│   │       LLM-as-judge (evaluator model scores quality) = 40%      │   │
+│   │       User feedback (aggregated) = 30% of score                │   │
+│   │       ↓                                                         │   │
+│   │       Save composite score to ModelPerformanceScore table       │   │
+│   │                                                                 │   │
+│   │   Result:                                                       │   │
+│   │   ┌────────────────┬──────────┬──────────┬──────────┬────────┐ │   │
+│   │   │ Model          │ Frontend │ Backend  │ DB       │ Domain │ │   │
+│   │   ├────────────────┼──────────┼──────────┼──────────┼────────┤ │   │
+│   │   │ deepseek-r1:7b │ 7.2      │ 6.8      │ 5.1      │ 8.9    │ │   │
+│   │   │ qwen2.5-coder:7│ 9.1      │ 8.7      │ 4.2      │ 6.5    │ │   │
+│   │   │ phi4:7b        │ 3.5      │ 5.2      │ 9.4      │ 7.1    │ │   │
+│   │   │ gemma4:4b      │ 6.0      │ 5.5      │ 6.8      │ 7.8    │ │   │
+│   │   │ llama3:latest  │ 5.5      │ 6.0      │ 5.0      │ 8.5    │ │   │
+│   │   └────────────────┴──────────┴──────────┴──────────┴────────┘ │   │
+│   │                                                                 │   │
+│   │   → Model Router uses these scores to pick best model           │   │
+│   │     for each category dynamically!                              │   │
+│   │                                                                 │   │
+│   └─────────────────────────────────────────────────────────────────┘   │
+│                                                                         │
+└─────────────────────────────────────────────────────────────────────────┘
+
+                            ▼
+┌─────────────────────────────────────────────────────────────────────────┐
+│                     ADMIN DASHBOARD ENDPOINTS                           │
+│                                                                         │
+│   GET /api/admin/orchestration/stats                                    │
+│   ┌─────────────────────────────────────────────────────────────────┐   │
+│   │  Avg response time: 12.4s                                       │   │
+│   │  Success rate: 94.2%                                            │   │
+│   │  Most used model: qwen2.5-coder:7b (42% of requests)           │   │
+│   │  Avg RAM usage: 8.2GB / 12GB available                          │   │
+│   │  Cache hit rate: 18%                                            │   │
+│   └─────────────────────────────────────────────────────────────────┘   │
+│                                                                         │
+│   GET /api/admin/ragas/scores                                           │
+│   ┌─────────────────────────────────────────────────────────────────┐   │
+│   │  [Radar chart: models × categories × scores]                    │   │
+│   │  [Leaderboard: "Best frontend model: qwen2.5-coder:7b (9.1)"]  │   │
+│   │  [Score history: line chart over past 7 days]                   │   │
+│   └─────────────────────────────────────────────────────────────────┘   │
+│                                                                         │
+│   GET /api/admin/resource/status                                        │
+│   ┌─────────────────────────────────────────────────────────────────┐   │
+│   │  RAM: 8.2/12 GB used                                             │   │
+│   │  Loaded models:                                                  │   │
+│   │    ● deepseek-r1:7b    [always]  last used: 2s ago              │   │
+│   │    ● qwen2.5-coder:7b  [swap]    last used: 12s ago             │   │
+│   │    ● phi4:7b           [swap]    last used: 3 min ago            │   │
+│   │  Strategy: hybrid (LRU eviction)                                 │   │
+│   └─────────────────────────────────────────────────────────────────┘   │
+│                                                                         │
+└─────────────────────────────────────────────────────────────────────────┘
+```
+
+---
+
+## Summary Flow (Simplified)
+
+```
+USER
+  │
+  ▼
+┌──────────────┐      ┌──────────────────────┐
+│ Llama Guard  │ ───→ │ Model Router         │
+│ (Safety)     │      │ (RAGAS score-aware)  │
+└──────────────┘      └──────────┬───────────┘
+                                 │
+                    ┌────────────┴────────────┐
+                    │                         │
+                    ▼                         ▼
+           ┌──────────────┐        ┌──────────────────┐
+           │ Single Model │        │ Orchestrator Mode │
+           │ (Fast path)  │        │ (Multi-agent)     │
+           └──────┬───────┘        └────────┬─────────┘
+                  │                         │
+                  ▼                         ▼
+           ┌──────────────┐        ┌──────────────────┐
+           │ Resource     │        │ Resource         │
+           │ Manager      │        │ Manager          │
+           │ (load/evict) │        │ (load supervisor) │
+           └──────┬───────┘        └────────┬─────────┘
+                  │                         │
+                  ▼                         ▼
+         LLM Response               Supervisor Plan
+                                       │
+                                 ┌─────┴──────┐
+                                 │ Parallel    │
+                                 │ Agents      │
+                                 │ (grouped by │
+                                 │  model)     │
+                                 └─────┬──────┘
+                                       │
+                                       ▼
+                                 ┌──────────────┐
+                                 │ Contract Check│
+                                 ├──────────────┤
+                                 │ Aggregation   │
+                                 ├──────────────┤
+                                 │ Cache + Log   │
+                                 ├──────────────┤
+                                 │ Stream +      │
+                                 │ Feedback      │
+                                 └──────────────┘
+                                       │
+                                       ▼
+                                     USER
+```
+
+---
+
+**Do you approve this plan? If yes, toggle to Act Mode and I'll begin implementation starting with Phase 0 (Resource Manager).**
