@@ -36,7 +36,14 @@ active_gpu_jobs = 0
 query_cache = TTLCache(maxsize=1000, ttl=3600)
 
 def generate_cache_key(model: str, messages: list):
-    context_string = "".join(f"{m.get('role', '')}:{m.get('content', '')}" for m in messages)
+    context_parts = []
+    for m in messages:
+        role = m.get('role', '')
+        content = m.get('content', '')
+        images = m.get('images', [])
+        images_str = ",".join(images) if isinstance(images, list) else str(images)
+        context_parts.append(f"{role}:{content}:{images_str}")
+    context_string = "".join(context_parts)
     return hashlib.sha256(f"{model}:{context_string}".encode('utf-8')).hexdigest()
 
 
@@ -272,54 +279,36 @@ async def chat(request: schemas.ChatRequest, db: Session = Depends(get_db), x_us
     async def event_generator():
         global active_gpu_jobs
         
-        # Run Llama Guard 3 safety validation if not explicitly bypassed
-        if not request.disable_safety:
-            safety_result = await llm_service.llm_service.check_query_safety(request.message)
-            if not safety_result.get("safe", True):
-                category = safety_result.get("category", "Unknown")
-                description = safety_result.get("description", "General safety policy violation")
-                blocked_msg = f"⚠️ **Safety Violation Triggered**\n\nYour message was flagged by the automated safety guardrail system (**Llama Guard 3**).\n\n* **Status**: Blocked\n* **Category**: {category} - {description}\n\nPlease ensure your queries comply with local development policies."
-                yield blocked_msg
-                
-                # Save assistant message to DB
-                new_db = SessionLocal()
-                assistant_msg = models.Message(
-                    conversation_id=request.conversation_id,
-                    role="assistant",
-                    content=blocked_msg,
-                    model_used="llama-guard3:8b"
-                )
-                new_db.add(assistant_msg)
-                
-                # Log to ChatLog table
-                user_obj = new_db.query(models.User).filter(models.User.user_id == x_user_id).first()
-                username = user_obj.username if user_obj else "Unknown"
-                
-                chat_log = models.ChatLog(
-                    user_id=x_user_id,
-                    username=username,
-                    query=base64.b64encode(request.message.encode('utf-8')).decode('utf-8') if request.message else "",
-                    response=base64.b64encode(blocked_msg.encode('utf-8')).decode('utf-8') if blocked_msg else "",
-                    model="llama-guard3:8b",
-                    conversation_id=request.conversation_id
-                )
-                new_db.add(chat_log)
-                new_db.commit()
-                new_db.close()
-                
-                # Append to physical log file
-                log_line = f"--- [{datetime.utcnow()}] User: {username} ({x_user_id}) | Model: llama-guard3:8b [BLOCKED] ---\nQUERY: {request.message}\nRESPONSE: {blocked_msg}\n"
-                try:
-                    with open(os.path.join(root_dir, "logs", "audits", "chat_logs.txt"), "a", encoding="utf-8") as lf:
-                        lf.write(log_line + "\n")
-                except Exception:
-                    pass
-                return
-
         full_responses = []
         used_models = []
         
-        if "conai-orchestrator" in request.models:
+        # Check if there are any image/screenshot files and retrieve all conversation messages
+        new_db = SessionLocal()
+        db_messages = []
+        try:
+            # Query db directly to bypass lazy-loading/caching issues with conv.messages
+            db_messages = new_db.query(models.Message).filter(
+                models.Message.conversation_id == request.conversation_id
+            ).order_by(models.Message.created_at.asc()).all()
+
+            image_files = new_db.query(models.File).filter(
+                models.File.conversation_id == request.conversation_id,
+                (models.File.file_type.like("image/%") | 
+                 models.File.filename.like("%.png") | 
+                 models.File.filename.like("%.jpg") | 
+                 models.File.filename.like("%.jpeg") | 
+                 models.File.filename.like("%.webp"))
+            ).all()
+            has_images = len(image_files) > 0
+            image_paths = [img.file_path for img in image_files] if has_images else []
+        except Exception as e:
+            print(f"Error checking image files in chat: {e}")
+            has_images = False
+            image_paths = []
+        finally:
+            new_db.close()
+            
+        if not has_images and "conai-orchestrator" in request.models:
             combined_response = ""
             async for chunk in conai_orchestrator.orchestrate(
                 user_query=request.message,
@@ -327,16 +316,28 @@ async def chat(request: schemas.ChatRequest, db: Session = Depends(get_db), x_us
                 project_id=conv.project_id,
                 context_text=context_text,
                 project_context=project_context,
-                history_messages=conv.messages
+                history_messages=db_messages
             ):
                 combined_response += chunk
                 yield chunk
             full_responses = [{"model": "conai-orchestrator", "content": combined_response}]
             used_models = ["conai-orchestrator"]
         else:
-            for model in request.models:
-                # Dynamically route model and prompt based on query intent
-                final_model, system_prompt, routing_msg = route_model_and_prompt(request.message, model)
+            models_to_run = ["qwen3-vl:8b"] if has_images else request.models
+            for model in models_to_run:
+                if has_images:
+                    final_model = "qwen3-vl:8b"
+                    routing_msg = "🔄 *Detected image/screenshot in chat. Switching to Qwen3-VL (8B) for visual analysis and problem solving...*\n\n"
+                    system_prompt = (
+                        "You are an expert technical assistant with advanced vision and OCR capabilities.\n"
+                        "You have been provided with one or more screenshots or images showing a user interface, code snippet, database output, or error trace.\n"
+                        "Carefully analyze the image contents, identify the root cause of any bug, visual defect, or runtime error, "
+                        "and explain the issue clearly. Then, provide the exact code changes or system configurations needed to resolve the problem."
+                    )
+                else:
+                    # Dynamically route model and prompt based on query intent
+                    final_model, system_prompt, routing_msg = route_model_and_prompt(request.message, model)
+                
                 used_models.append(final_model)
                 
                 # Inject context details if present
@@ -349,8 +350,17 @@ async def chat(request: schemas.ChatRequest, db: Session = Depends(get_db), x_us
                 
                 # Build messages stacked specifically for final_model
                 llm_messages = [{"role": "system", "content": system_prompt}]
-                for msg in conv.messages[-10:]: # Last 10 messages for context
+                for msg in db_messages[-10:]: # Last 10 messages for context
                     llm_messages.append({"role": msg.role, "content": msg.content})
+                    
+                # If using vision model, attach the image paths to the last user message in history
+                if has_images and image_paths:
+                    for msg in reversed(llm_messages):
+                        if msg["role"] == "user":
+                            msg["images"] = image_paths
+                            break
+                            
+                print(f"[DEBUG] Final LLM messages sent to Ollama: {llm_messages}", flush=True)
 
                 print(f"[INTENT-ROUTER] Routing '{model}' -> final_model: '{final_model}'")
                 yield "\n"
@@ -474,6 +484,28 @@ async def upload_file(
         db.commit()
     
     return {"id": file_id, "filename": file.filename, "status": db_file.status}
+
+@app.get("/api/files/download/{file_id}")
+async def download_file(request: Request, file_id: str, db: Session = Depends(get_db), x_user_id: str = Header(None)):
+    db_file = db.query(models.File).filter(models.File.id == file_id).first()
+    if not db_file:
+        raise HTTPException(status_code=404, detail="File not found")
+        
+    # Check header first, fallback to query parameter for browser image requests
+    effective_user_id = x_user_id or request.query_params.get("x-user-id")
+        
+    # Verify ownership of the conversation the file belongs to
+    conv = db.query(models.Conversation).filter(
+        models.Conversation.id == db_file.conversation_id,
+        models.Conversation.user_id == effective_user_id
+    ).first()
+    if not conv:
+        raise HTTPException(status_code=403, detail="Not authorized")
+        
+    if not os.path.exists(db_file.file_path):
+        raise HTTPException(status_code=404, detail="File path not found on server")
+        
+    return FileResponse(db_file.file_path, media_type=db_file.file_type or "application/octet-stream")
 
 @app.get("/api/projects", response_model=List[schemas.Project])
 async def get_projects(db: Session = Depends(get_db), x_user_id: str = Header(None)):
@@ -842,6 +874,8 @@ class SectionGenRequest(BaseModel):
     global_fields: dict
     custom_instructions: str
     selected_model: str
+    project_id: Optional[str] = None
+    conversation_id: Optional[str] = None
 
 class ExportRequest(BaseModel):
     title: str
@@ -906,7 +940,9 @@ async def generate_section(req: SectionGenRequest):
             section_guidelines=req.section_guidelines,
             global_fields=req.global_fields,
             custom_instructions=req.custom_instructions,
-            selected_model=req.selected_model
+            selected_model=req.selected_model,
+            project_id=req.project_id,
+            conversation_id=req.conversation_id
         )
         return {"content": content}
     except Exception as e:

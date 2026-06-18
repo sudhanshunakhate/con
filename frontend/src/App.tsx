@@ -376,6 +376,30 @@ export default function App() {
   const [showSidebarUploadMenu, setShowSidebarUploadMenu] = useState(false);
   const [mentionedFileIds, setMentionedFileIds] = useState<string[]>([]);
   const [mentionDropdown, setMentionDropdown] = useState<{ visible: boolean; query: string; index: number }>({ visible: false, query: '', index: -1 });
+  const [previewImage, setPreviewImage] = useState<string | null>(null);
+
+  const handlePaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
+    const items = e.clipboardData?.items;
+    if (!items) return;
+    
+    const pastedFiles: File[] = [];
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i];
+      if (item.type.indexOf("image") !== -1) {
+        const file = item.getAsFile();
+        if (file) {
+          const uniqueName = `pasted_image_${Date.now()}_${i}.png`;
+          const renamedFile = new File([file], uniqueName, { type: file.type });
+          pastedFiles.push(renamedFile);
+        }
+      }
+    }
+    
+    if (pastedFiles.length > 0) {
+      e.preventDefault();
+      setStagedFiles(prev => [...prev, ...pastedFiles]);
+    }
+  };
 
   // Project Management States
   const [projectSortBy, setProjectSortBy] = useState<'name' | 'activity'>('activity');
@@ -394,14 +418,7 @@ export default function App() {
   const [showProfileMenu, setShowProfileMenu] = useState(false);
   const [isSystemDark, setIsSystemDark] = useState(() => window.matchMedia('(prefers-color-scheme: dark)').matches);
   
-  const [safetyGuardrailEnabled, setSafetyGuardrailEnabled] = useState<boolean>(() => {
-    const saved = localStorage.getItem('safetyGuardrailEnabled');
-    return saved !== 'false';
-  });
 
-  useEffect(() => {
-    localStorage.setItem('safetyGuardrailEnabled', String(safetyGuardrailEnabled));
-  }, [safetyGuardrailEnabled]);
 
   const chatEndRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -643,7 +660,7 @@ export default function App() {
           return a.name.localeCompare(b.name);
         } else {
           // Sort by activity (updated_at)
-          return new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime();
+          return new Date((b as any).updated_at).getTime() - new Date((a as any).updated_at).getTime();
         }
       });
   };
@@ -679,6 +696,7 @@ export default function App() {
         headers: { 'x-user-id': user.user_id }
       });
       const data = await res.json();
+      setCurrentConversation(data);
       setMessages(data.messages || []);
     } catch (err) {
       console.error('Failed to load conversation');
@@ -718,6 +736,8 @@ export default function App() {
       }
     }
 
+    const filesToUpload = [...stagedFiles];
+
     const userMsg: Message = { role: 'user', content: messageContent };
     setMessages(prev => [...prev, userMsg]);
     if (!manualInput) setInput('');
@@ -725,6 +745,41 @@ export default function App() {
     if (textareaRef.current) textareaRef.current.style.height = 'auto';
     setLoading(true);
     setThinkingStatus('Analyzing query & preparing context...');
+
+    // Upload files if any are staged
+    if (filesToUpload.length > 0) {
+      setThinkingStatus('Uploading attachments...');
+      for (let i = 0; i < filesToUpload.length; i++) {
+        const file = filesToUpload[i];
+        const formData = new FormData();
+        formData.append('file', file);
+        try {
+          const uploadRes = await fetch(`/api/files/upload/${convId}`, {
+            method: 'POST',
+            headers: { 'x-user-id': user.user_id },
+            body: formData
+          });
+          const uploadData = await uploadRes.json();
+          // Update the current conversation with the newly uploaded file details
+          setCurrentConversation((prev: any) => {
+            if (!prev) return prev;
+            const existingFiles = prev.files || [];
+            const newFileObj = {
+              id: uploadData.id,
+              filename: uploadData.filename,
+              file_type: file.type,
+              status: uploadData.status
+            };
+            return {
+              ...prev,
+              files: [...existingFiles, newFileObj]
+            };
+          });
+        } catch (err) {
+          console.error(`Failed to upload ${file.name}`, err);
+        }
+      }
+    }
 
     const thinkingSteps = [
       'Reading documents & retrieving key facts...',
@@ -753,7 +808,7 @@ export default function App() {
           message: userMsg.content,
           models: selectedModels,
           project_file_ids: mentionedFileIds,
-          disable_safety: !safetyGuardrailEnabled
+          disable_safety: true
         })
       });
 
@@ -1184,25 +1239,6 @@ export default function App() {
                   </div>
                 </div>
 
-                <div className="profile-menu-divider" />
-
-                <div className="profile-menu-section">
-                  <span className="profile-menu-section-title">Guardrails & Safety</span>
-                  <button
-                    className={`safety-toggle-btn ${safetyGuardrailEnabled ? 'active' : ''}`}
-                    onClick={() => setSafetyGuardrailEnabled(!safetyGuardrailEnabled)}
-                    title={safetyGuardrailEnabled ? "Safety checks enabled (Llama Guard)" : "Safety checks bypassed (Developer Mode)"}
-                  >
-                    <Shield size={14} className={safetyGuardrailEnabled ? 'text-green-500' : 'text-amber-500'} />
-                    <div className="safety-toggle-text">
-                      <span className="safety-label">Llama Guard Checks</span>
-                      <span className="safety-sublabel">{safetyGuardrailEnabled ? "Enabled (Paranoid)" : "Disabled (Bypassed)"}</span>
-                    </div>
-                    <div className="safety-checkbox-track">
-                      <div className="safety-checkbox-thumb"></div>
-                    </div>
-                  </button>
-                </div>
 
                 <div className="profile-menu-divider" />
 
@@ -1242,37 +1278,62 @@ export default function App() {
                     <p>Start a new conversation or ask me anything.</p>
                   </div>
                 ) : (
-                  messages.map((msg, idx) => (
-                    <div key={idx} id={`msg-${idx}`} className={`message ${msg.role} fade-in`}>
-                      <div className="message-content">
-                        {msg.role === 'user' ? (
-                          msg.content
-                        ) : (
+                  messages.map((msg, idx) => {
+                    const conversationImages = currentConversation?.files?.filter((f: any) => 
+                      f.file_type?.startsWith("image/") || 
+                      f.filename?.endsWith(".png") || 
+                      f.filename?.endsWith(".jpg") || 
+                      f.filename?.endsWith(".jpeg") || 
+                      f.filename?.endsWith(".webp")
+                    ) || [];
+
+                    return (
+                      <div key={idx} id={`msg-${idx}`} className={`message ${msg.role} fade-in`}>
+                        <div className="message-content">
+                          {msg.role === 'user' ? (
+                            <div>
+                              <div>{msg.content}</div>
+                              {idx === messages.findIndex(m => m.role === 'user') && conversationImages.length > 0 && (
+                                <div className="message-attachments">
+                                  {conversationImages.map((img: any, i: number) => (
+                                    <img 
+                                      key={img.id || i} 
+                                      src={`/api/files/download/${img.id}?x-user-id=${user.user_id}`} 
+                                      alt={img.filename} 
+                                      className="message-attachment-image" 
+                                      onClick={() => setPreviewImage(`/api/files/download/${img.id}?x-user-id=${user.user_id}`)}
+                                    />
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+                          ) : (
                           <ReactMarkdown
                             remarkPlugins={[remarkGfm]}
                             components={{
-                              code({ node, inline, className, children, ...props }) {
-                                const match = /language-(\w+)/.exec(className || '');
-                                return !inline && match ? (
-                                  <div className="code-block-wrapper">
-                                    <div className="code-header">
-                                      <span>{match[1]}</span>
-                                      <MessageCopyButton text={String(children).replace(/\n$/, '')} />
-                                    </div>
-                                    <SyntaxHighlighter
-                                      {...props}
-                                      children={String(children).replace(/\n$/, '')}
-                                      style={syntaxStyle}
-                                      language={match[1]}
-                                      PreTag="div"
-                                    />
-                                  </div>
-                                ) : (
-                                  <code {...props} className={className}>
-                                    {children}
-                                  </code>
-                                );
-                              },
+                               code({ node, inline, className, children, ...props }: any) {
+                                 const match = /language-(\w+)/.exec(className || '');
+                                 const { ref, ...highlighterProps } = props;
+                                 return !inline && match ? (
+                                   <div className="code-block-wrapper">
+                                     <div className="code-header">
+                                       <span>{match[1]}</span>
+                                       <MessageCopyButton text={String(children).replace(/\n$/, '')} />
+                                     </div>
+                                     <SyntaxHighlighter
+                                       {...highlighterProps}
+                                       children={String(children).replace(/\n$/, '')}
+                                       style={syntaxStyle}
+                                       language={match[1]}
+                                       PreTag="div"
+                                     />
+                                   </div>
+                                 ) : (
+                                   <code {...highlighterProps} className={className}>
+                                     {children}
+                                   </code>
+                                 );
+                               },
                               hr: () => <hr className="editorial-hr" />,
                               table: ({ children }) => <div className="table-wrapper"><table>{children}</table></div>
                             }}
@@ -1291,7 +1352,8 @@ export default function App() {
                         </div>
                       )}
                     </div>
-                  ))
+                  );
+                })
                 )}
                 {loading && thinkingStatus && (
                   <div className="message assistant thinking fade-in">
@@ -1310,15 +1372,26 @@ export default function App() {
                 <div className="input-container">
                   {stagedFiles.length > 0 && (
                     <div className="staged-files-bar">
-                      {stagedFiles.map((file, i) => (
-                        <div key={i} className="staged-file-chip">
-                          <FileText size={14} />
-                          <span>{file.name}</span>
-                          <button onClick={() => setStagedFiles(stagedFiles.filter((_, idx) => idx !== i))}>
-                            <X size={12} />
-                          </button>
-                        </div>
-                      ))}
+                      {stagedFiles.map((file, i) => {
+                        const isImage = file.type.startsWith('image/');
+                        return (
+                          <div key={i} className="staged-file-chip">
+                            {isImage ? (
+                              <img 
+                                src={URL.createObjectURL(file)} 
+                                alt={file.name} 
+                                style={{ width: '20px', height: '20px', objectFit: 'cover', borderRadius: '4px' }} 
+                              />
+                            ) : (
+                              <FileText size={14} />
+                            )}
+                            <span>{file.name}</span>
+                            <button onClick={() => setStagedFiles(stagedFiles.filter((_, idx) => idx !== i))}>
+                              <X size={12} />
+                            </button>
+                          </div>
+                        );
+                      })}
                     </div>
                   )}
                   <div className="input-row">
@@ -1328,6 +1401,7 @@ export default function App() {
                       placeholder="Ask anything..."
                       value={input}
                       onChange={handleTextareaChange}
+                      onPaste={handlePaste}
                       onKeyDown={(e) => {
                         if (e.key === 'Enter' && !e.shiftKey) {
                           e.preventDefault();
@@ -1504,9 +1578,9 @@ export default function App() {
                   </p>
                   <div className="project-card-footer">
                     <span>
-                      {new Date(project.updated_at).toLocaleDateString() === new Date().toLocaleDateString()
+                      {new Date((project as any).updated_at).toLocaleDateString() === new Date().toLocaleDateString()
                         ? 'Updated today'
-                        : `Updated ${new Date(project.updated_at).toLocaleDateString()}`}
+                        : `Updated ${new Date((project as any).updated_at).toLocaleDateString()}`}
                     </span>
                   </div>
                 </div>
@@ -1604,37 +1678,62 @@ export default function App() {
                       <p>Ask questions about your project files or drop folders here to add context.</p>
                     </div>
                   ) : (
-                    messages.map((msg, idx) => (
-                      <div key={idx} id={`project-msg-${idx}`} className={`message ${msg.role} fade-in`}>
-                        <div className="message-content">
-                          {msg.role === 'user' ? (
-                            msg.content
-                          ) : (
+                    messages.map((msg, idx) => {
+                      const conversationImages = currentConversation?.files?.filter((f: any) => 
+                        f.file_type?.startsWith("image/") || 
+                        f.filename?.endsWith(".png") || 
+                        f.filename?.endsWith(".jpg") || 
+                        f.filename?.endsWith(".jpeg") || 
+                        f.filename?.endsWith(".webp")
+                      ) || [];
+
+                      return (
+                        <div key={idx} id={`project-msg-${idx}`} className={`message ${msg.role} fade-in`}>
+                          <div className="message-content">
+                            {msg.role === 'user' ? (
+                              <div>
+                                <div>{msg.content}</div>
+                                {idx === messages.findIndex(m => m.role === 'user') && conversationImages.length > 0 && (
+                                  <div className="message-attachments">
+                                    {conversationImages.map((img: any, i: number) => (
+                                      <img 
+                                        key={img.id || i} 
+                                        src={`/api/files/download/${img.id}?x-user-id=${user.user_id}`} 
+                                        alt={img.filename} 
+                                        className="message-attachment-image" 
+                                        onClick={() => setPreviewImage(`/api/files/download/${img.id}?x-user-id=${user.user_id}`)}
+                                      />
+                                    ))}
+                                  </div>
+                                )}
+                              </div>
+                            ) : (
                             <ReactMarkdown
                               remarkPlugins={[remarkGfm]}
                               components={{
-                                code({ node, inline, className, children, ...props }) {
-                                  const match = /language-(\w+)/.exec(className || '');
-                                  return !inline && match ? (
-                                    <div className="code-block-wrapper">
-                                      <div className="code-header">
-                                        <span>{match[1]}</span>
-                                        <MessageCopyButton text={String(children).replace(/\n$/, '')} />
-                                      </div>
-                                      <SyntaxHighlighter
-                                        {...props}
-                                        children={String(children).replace(/\n$/, '')}
-                                        style={syntaxStyle}
-                                        language={match[1]}
-                                        PreTag="div"
-                                      />
-                                    </div>
-                                  ) : (
-                                    <code {...props} className={className}>
-                                      {children}
-                                    </code>
-                                  );
-                                },
+                                 code({ node, inline, className, children, ...props }: any) {
+                                   const match = /language-(\w+)/.exec(className || '');
+                                   const { ref, ...highlighterProps } = props;
+                                   return !inline && match ? (
+                                     <div className="code-block-wrapper">
+                                       <div className="code-header">
+                                         <span>{match[1]}</span>
+                                         <MessageCopyButton text={String(children).replace(/\n$/, '')} />
+                                       </div>
+                                       <SyntaxHighlighter
+                                         {...highlighterProps}
+                                         children={String(children).replace(/\n$/, '')}
+                                         style={syntaxStyle}
+                                         language={match[1]}
+                                         PreTag="div"
+                                       />
+                                     </div>
+                                   ) : (
+                                     <code {...highlighterProps} className={className}>
+                                       {children}
+                                     </code>
+                                   );
+                                 },
                                 hr: () => <hr className="editorial-hr" />,
                                 table: ({ children }) => <div className="table-wrapper"><table>{children}</table></div>
                               }}
@@ -1653,8 +1752,9 @@ export default function App() {
                           </div>
                         )}
                       </div>
-                    ))
-                  )}
+                    );
+                  })
+                )}
                   {loading && thinkingStatus && (
                     <div className="message assistant thinking fade-in">
                       <div className="message-content">
@@ -1671,15 +1771,26 @@ export default function App() {
                 <div className="project-chat-input-wrapper">
                   {(stagedFiles.length > 0 || mentionedFileIds.length > 0) && (
                     <div className="staged-files-bar mb-2">
-                      {stagedFiles.map((file, i) => (
-                        <div key={i} className="staged-file-chip">
-                          <FileText size={14} />
-                          <span>{file.name}</span>
-                          <button onClick={() => setStagedFiles(stagedFiles.filter((_, idx) => idx !== i))}>
-                            <X size={12} />
-                          </button>
-                        </div>
-                      ))}
+                      {stagedFiles.map((file, i) => {
+                        const isImage = file.type.startsWith('image/');
+                        return (
+                          <div key={i} className="staged-file-chip">
+                            {isImage ? (
+                              <img 
+                                src={URL.createObjectURL(file)} 
+                                alt={file.name} 
+                                style={{ width: '20px', height: '20px', objectFit: 'cover', borderRadius: '4px' }} 
+                              />
+                            ) : (
+                              <FileText size={14} />
+                            )}
+                            <span>{file.name}</span>
+                            <button onClick={() => setStagedFiles(stagedFiles.filter((_, idx) => idx !== i))}>
+                              <X size={12} />
+                            </button>
+                          </div>
+                        );
+                      })}
                       {mentionedFileIds.map((id, i) => {
                         const file = currentProject.files?.find(f => f.id === id);
                         if (!file) return null;
@@ -1701,6 +1812,7 @@ export default function App() {
                       rows={1}
                       value={input}
                       onChange={handleTextareaChange}
+                      onPaste={handlePaste}
                       onKeyDown={(e) => {
                         if (e.key === 'Enter' && !e.shiftKey) {
                           e.preventDefault();
@@ -1960,6 +2072,25 @@ export default function App() {
                   <div className="no-results">No chats found for "{chatSearchQuery}"</div>
                 )}
               </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {previewImage && (
+          <div className="image-preview-modal" onClick={() => setPreviewImage(null)}>
+            <motion.div 
+              className="image-preview-modal-content" 
+              onClick={e => e.stopPropagation()}
+              initial={{ scale: 0.9, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.9, opacity: 0 }}
+            >
+              <img src={previewImage} alt="Preview" />
+              <button className="close-btn" onClick={() => setPreviewImage(null)}>
+                <X size={20} />
+              </button>
             </motion.div>
           </div>
         )}

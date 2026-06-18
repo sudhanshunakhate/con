@@ -55,15 +55,32 @@ class RAGService:
                 loader = TextLoader(file_path)
                 documents = loader.load()
             elif file_ext in [".png", ".jpg", ".jpeg", ".bmp", ".tiff"]:
-                from PIL import Image
+                from PIL import Image, ImageEnhance
                 import pytesseract
-                # Attempt OCR
+                # Attempt OCR with high-quality pre-processing optimized for screenshots/code/text
                 try:
-                    text = pytesseract.image_to_string(Image.open(file_path))
+                    img = Image.open(file_path)
+                    
+                    # Convert to grayscale
+                    img_gray = img.convert('L')
+                    
+                    # Upscale by 2x if resolution is small to improve character recognition
+                    w, h = img_gray.size
+                    if w < 2000:
+                        img_processed = img_gray.resize((w * 2, h * 2), Image.Resampling.LANCZOS)
+                    else:
+                        img_processed = img_gray
+                        
+                    # Boost contrast to make text stand out against backgrounds
+                    enhancer = ImageEnhance.Contrast(img_processed)
+                    img_processed = enhancer.enhance(2.0)
+                    
+                    # Run tesseract OCR with default automatic page segmentation (psm 3)
+                    text = pytesseract.image_to_string(img_processed, config='--psm 3')
+                    
                     if text.strip():
                         documents = [Document(page_content=text, metadata={"source": file_path})]
                     else:
-                        # Fallback or empty
                         documents = []
                 except Exception as e:
                     print(f"OCR failed for {file_path}: {e}")

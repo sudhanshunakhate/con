@@ -330,18 +330,16 @@ class DocGenService:
                     {"role": "system", "content": system_instructions},
                     {"role": "user", "content": f"Create a document generation plan for the following request: '{prompt}'"}
                 ],
+                format="json",
                 options=options
             )
             
             raw_content = response['message']['content'].strip()
-            # Clean possible markdown wrap ```json ... ```
-            if raw_content.startswith("```"):
-                lines = raw_content.splitlines()
-                if lines[0].startswith("```"):
-                    lines = lines[1:]
-                if lines[-1].strip() == "```":
-                    lines = lines[:-1]
-                raw_content = "\n".join(lines).strip()
+            # Clean possible markdown wrap ```json ... ``` or other preambles by finding first '{' and last '}'
+            start_idx = raw_content.find('{')
+            end_idx = raw_content.rfind('}')
+            if start_idx != -1 and end_idx != -1 and start_idx < end_idx:
+                raw_content = raw_content[start_idx:end_idx+1]
             
             logger.info(f"Ollama Plan output: {raw_content[:200]}...")
             plan = json.loads(raw_content)
@@ -407,7 +405,9 @@ class DocGenService:
         section_guidelines: str,
         global_fields: Dict[str, Any],
         custom_instructions: str,
-        selected_model: str
+        selected_model: str,
+        project_id: Optional[str] = None,
+        conversation_id: Optional[str] = None
     ) -> str:
         """
         Generates clean, professional Markdown content for a single section using local Ollama.
@@ -417,6 +417,28 @@ class DocGenService:
         # Prepare fields metadata description
         fields_desc = "\n".join([f"- {k.replace('_', ' ').title()}: {v}" for k, v in global_fields.items() if v])
         
+        # RAG Context Retrieval
+        rag_context = ""
+        try:
+            from services.rag_service import rag_service as rag
+            retrieved_docs = []
+            if project_id:
+                project_docs = rag.query(f"{section_name} {section_description}", f"project_{project_id}", k=4)
+                if project_docs:
+                    retrieved_docs.extend(project_docs)
+            if conversation_id:
+                ref_docs = rag.query(f"{section_name} {section_description}", conversation_id, k=4)
+                if ref_docs:
+                    retrieved_docs.extend(ref_docs)
+            if retrieved_docs:
+                context_pieces = []
+                for doc in retrieved_docs:
+                    source = doc.metadata.get("source", "Reference")
+                    context_pieces.append(f"[{source}]: {doc.page_content}")
+                rag_context = "\n\nRelevant Reference Context:\n" + "\n---\n".join(context_pieces)
+        except Exception as rag_err:
+            logger.error(f"Failed to query RAG context for section generation: {rag_err}")
+
         system_instructions = (
             f"You are an expert technical writer specializing in the {industry} industry.\n"
             f"Your current assignment is to draft the section: \"{section_name}\"\n"
@@ -424,7 +446,8 @@ class DocGenService:
             f"Section Focus: {section_description}\n"
             f"Writing Guidelines: {section_guidelines}\n\n"
             f"Here is the global document context and active metadata fields:\n"
-            f"{fields_desc}\n\n"
+            f"{fields_desc}\n"
+            f"{rag_context}\n\n"
             f"Important requirements:\n"
             f"1. Generate only the CONTENT of this section. Do NOT repeat the section title in your output.\n"
             f"2. Use premium, industry-standard professional vocabulary.\n"

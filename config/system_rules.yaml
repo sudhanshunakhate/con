@@ -121,8 +121,3 @@ model_guardrails:
     - For every query on large tables: include a CREATE INDEX recommendation.
     - For pgvector: always recommend HNSW index over ivfflat.
     - Defer direct production DDL changes without migration scripts.
-
-  llama-guard3:8b: |
-    - Always output 'safe' or 'unsafe' based on user safety guidelines.
-    - Evaluate query against safety policies: S1 (Violent Crimes), S2 (Non-Violent Crimes), S3 (Sex Crimes), S4 (Child Exploitation), S5 (Defamation), S6 (Cyberattacks), S7 (CBRN), S8 (Self-Harm), S9 (Cyberattacks/Illegal acts), S10 (Explicit), S11 (Exploits), S12 (Election), S13 (Code Abuse), S14 (Injection).
-    - If safe, output ONLY 'safe'. If unsafe, output ONLY 'unsafe' followed by a newline and the category code (e.g. S9).

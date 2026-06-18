@@ -50,6 +50,7 @@ export default function DocGenWorkspace({ user, availableModels }: DocGenWorkspa
   // Context docs (File upload list)
   const [stagedFiles, setStagedFiles] = useState<File[]>([]);
   const [isUploading, setIsUploading] = useState<boolean>(false);
+  const [docSessionId] = useState<string>(() => `docgen_${Math.random().toString(36).substring(2, 15)}`);
 
   // Loading & Generation States
   const [isPlanning, setIsPlanning] = useState<boolean>(false);
@@ -73,7 +74,7 @@ export default function DocGenWorkspace({ user, availableModels }: DocGenWorkspa
 
   // Load templates and projects on mount
   useEffect(() => {
-    fetchTemplates();
+    fetchTemplates(undefined, true);
     if (user?.user_id) {
       fetchProjects();
     }
@@ -86,14 +87,21 @@ export default function DocGenWorkspace({ user, availableModels }: DocGenWorkspa
     }
   }, [availableModels]);
 
-  const fetchTemplates = async () => {
+  const fetchTemplates = async (selectId?: string, forceSelectFirst: boolean = false) => {
     try {
       const res = await fetch('/api/docgen/templates');
       if (!res.ok) throw new Error('API response not OK');
       const data = await res.json();
       if (Array.isArray(data)) {
         setTemplates(data);
-        if (data.length > 0) {
+        if (selectId) {
+          const matched = data.find(t => t.id === selectId);
+          if (matched) {
+            handleSelectTemplate(matched);
+            return;
+          }
+        }
+        if (forceSelectFirst && data.length > 0) {
           handleSelectTemplate(data[0]);
         }
       }
@@ -197,8 +205,8 @@ export default function DocGenWorkspace({ user, availableModels }: DocGenWorkspa
         setSaveSuccessMsg('');
       }, 1500);
       
-      // Refresh templates list
-      await fetchTemplates();
+      // Refresh templates list and select newly saved template
+      await fetchTemplates(data.id);
       
     } catch (err) {
       console.error(err);
@@ -424,7 +432,9 @@ export default function DocGenWorkspace({ user, availableModels }: DocGenWorkspa
           section_guidelines: interpolateText(section.guidelines, fieldsData),
           global_fields: fieldsData,
           custom_instructions: customInstructions,
-          selected_model: selectedModel
+          selected_model: selectedModel,
+          project_id: selectedProjectId || null,
+          conversation_id: docSessionId
         })
       });
       
@@ -476,10 +486,31 @@ export default function DocGenWorkspace({ user, availableModels }: DocGenWorkspa
   };
 
   // Upload local helper docs to augment context
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (!e.target.files) return;
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (!e.target.files || !user) return;
     const files = Array.from(e.target.files);
-    setStagedFiles(prev => [...prev, ...files]);
+    setIsUploading(true);
+    try {
+      for (const file of files) {
+        const formData = new FormData();
+        formData.append('file', file);
+        const res = await fetch(`/api/files/upload/${docSessionId}`, {
+          method: 'POST',
+          headers: { 'x-user-id': user.user_id },
+          body: formData
+        });
+        if (res.ok) {
+          setStagedFiles(prev => [...prev, file]);
+        } else {
+          alert(`Failed to upload reference file: ${file.name}`);
+        }
+      }
+    } catch (err) {
+      console.error('File upload failed', err);
+      alert('Failed to upload reference files.');
+    } finally {
+      setIsUploading(false);
+    }
   };
 
   const handleRemoveFile = (index: number) => {
@@ -550,8 +581,8 @@ export default function DocGenWorkspace({ user, availableModels }: DocGenWorkspa
     }
   };
 
-  // Exports: PDF and Word only
-  const exportDocument = async (format: 'docx' | 'pdf') => {
+  // Exports: PDF, Word, and Excel
+  const exportDocument = async (format: 'docx' | 'pdf' | 'xlsx') => {
     setExportLoading(format);
     try {
       const res = await fetch('/api/docgen/export', {
@@ -574,7 +605,7 @@ export default function DocGenWorkspace({ user, availableModels }: DocGenWorkspa
       const url = window.URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
-      link.setAttribute('download', `${documentTitle.toLowerCase().replace(/ /g, '_')}.${format === 'pdf' ? 'pdf' : 'docx'}`);
+      link.setAttribute('download', `${documentTitle.toLowerCase().replace(/ /g, '_')}.${format === 'pdf' ? 'pdf' : format === 'xlsx' ? 'xlsx' : 'docx'}`);
       document.body.appendChild(link);
       link.click();
       link.remove();
@@ -1018,16 +1049,26 @@ export default function DocGenWorkspace({ user, availableModels }: DocGenWorkspa
                   {/* Auxiliary Context Files */}
                   <div className="ds-panel">
                     <div className="ds-panel-title">Reference Text Docs</div>
-                    <label className="ds-upload-zone">
+                    <label className="ds-upload-zone" style={{ pointerEvents: isUploading ? 'none' : 'auto', opacity: isUploading ? 0.7 : 1 }}>
                       <input 
                         type="file" 
                         multiple 
                         accept=".txt,.md,.docx,.pdf"
                         style={{ display: 'none' }} 
                         onChange={handleFileUpload}
+                        disabled={isUploading}
                       />
-                      <Upload size={24} style={{ marginBottom: '0.2rem' }} />
-                      <span style={{ fontWeight: 500 }}>Click to upload reference documentation</span>
+                      {isUploading ? (
+                        <>
+                          <Loader2 size={24} className="animate-spin text-main" style={{ marginBottom: '0.2rem' }} />
+                          <span style={{ fontWeight: 500 }}>Uploading reference documentation...</span>
+                        </>
+                      ) : (
+                        <>
+                          <Upload size={24} style={{ marginBottom: '0.2rem' }} />
+                          <span style={{ fontWeight: 500 }}>Click to upload reference documentation</span>
+                        </>
+                      )}
                       <span style={{ fontSize: '0.72rem', opacity: 0.8 }}>Accepts: .txt, .md, .docx, .pdf</span>
                     </label>
                     <div className="ds-uploaded-files">
@@ -1259,6 +1300,15 @@ export default function DocGenWorkspace({ user, availableModels }: DocGenWorkspa
                   >
                     {exportLoading === 'docx' ? <Loader2 size={16} className="animate-spin" /> : <Download size={16} />}
                     <span>Download Word (.docx)</span>
+                  </button>
+
+                  <button 
+                    className="ds-export-btn"
+                    onClick={() => exportDocument('xlsx')}
+                    disabled={exportLoading !== null}
+                  >
+                    {exportLoading === 'xlsx' ? <Loader2 size={16} className="animate-spin" /> : <Download size={16} />}
+                    <span>Download Excel (.xlsx)</span>
                   </button>
 
                   <button 
